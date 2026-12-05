@@ -1,0 +1,676 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project_record.schema.json",
+  "$defs": {
+    "AssessmentObject": {
+      "additionalProperties": false,
+      "properties": {
+        "object_id": {
+          "minLength": 1,
+          "title": "Object Id",
+          "type": "string"
+        },
+        "level": {
+          "description": "Key of register list OBJLEVEL",
+          "enum": [
+            "ORG",
+            "PRD",
+            "SF",
+            "AIF",
+            "TE",
+            "DEV"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "parent_object": {
+          "default": "",
+          "title": "Parent Object",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_id",
+        "level"
+      ],
+      "title": "AssessmentObject",
+      "type": "object"
+    },
+    "BasisEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "sd_id": {
+          "minLength": 1,
+          "title": "Sd Id",
+          "type": "string"
+        },
+        "edition": {
+          "default": "",
+          "title": "Edition",
+          "type": "string"
+        },
+        "use_case": {
+          "anyOf": [
+            {
+              "description": "Key of register list USECASE",
+              "enum": [
+                "UC1A",
+                "UC1B",
+                "UC2",
+                "UC2G"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Use Case"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sd_id"
+      ],
+      "title": "BasisEntry",
+      "type": "object"
+    },
+    "CheckItemEntry": {
+      "additionalProperties": false,
+      "description": "The project's entries for one check item (spec § 4.8), keyed by ci_id. Empty applicability = the rule proposal;\na value is the assessor's decision and is kept on rebuild.",
+      "properties": {
+        "ci_id": {
+          "minLength": 1,
+          "pattern": "^[^/]+/CR\\.",
+          "title": "Ci Id",
+          "type": "string"
+        },
+        "applicability": {
+          "anyOf": [
+            {
+              "description": "Key of register list APPL",
+              "enum": [
+                "APPLICABLE",
+                "NA_FEAT",
+                "NA_HAZ",
+                "INHERITED",
+                "NIS"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applicability"
+        },
+        "applicability_justification": {
+          "default": "",
+          "title": "Applicability Justification",
+          "type": "string"
+        },
+        "evidence_citations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceCitation"
+          },
+          "title": "Evidence Citations",
+          "type": "array"
+        },
+        "client_statement": {
+          "default": "",
+          "description": "How the requirement is fulfilled, in the assessee's words",
+          "title": "Client Statement",
+          "type": "string"
+        },
+        "assessor_remarks": {
+          "default": "",
+          "description": "Rationale for the verdict",
+          "title": "Assessor Remarks",
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "description": "Key of register list VERDICT",
+              "enum": [
+                "PASS",
+                "FAIL",
+                "INFO",
+                "PEND"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
+        },
+        "finding_ids": {
+          "default": [],
+          "items": {
+            "pattern": "^P\\d{5}-F-\\d{3}$",
+            "type": "string"
+          },
+          "title": "Finding Ids",
+          "type": "array"
+        },
+        "reviewer_remarks": {
+          "default": "",
+          "title": "Reviewer Remarks",
+          "type": "string"
+        },
+        "reviewer_signoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewerSignoff"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "ci_id"
+      ],
+      "title": "CheckItemEntry",
+      "type": "object"
+    },
+    "EvidenceCitation": {
+      "additionalProperties": false,
+      "description": "A citation of one revision of an evidence item (ADR-0046); rendered in the workbook as \"<ev_id> <locator>\".",
+      "properties": {
+        "ev_id": {
+          "minLength": 1,
+          "pattern": "^P\\d{5}-EV-\\d{3}$",
+          "title": "Ev Id",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Revision current when the citation was made",
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "locator": {
+          "default": "",
+          "description": "Section, page or table, e.g. \"§4\"",
+          "title": "Locator",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ev_id",
+        "revision"
+      ],
+      "title": "EvidenceCitation",
+      "type": "object"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "description": "Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the\nclient's current version as entered in a seed; with revisions, the workbook shows the latest revision instead.",
+      "properties": {
+        "ev_id": {
+          "minLength": 1,
+          "pattern": "^P\\d{5}-EV-\\d{3}$",
+          "title": "Ev Id",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "description": "Key of register list EVKIND",
+              "enum": [
+                "FILE",
+                "LINK",
+                "REF"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "client_doc_id": {
+          "default": "",
+          "title": "Client Doc Id",
+          "type": "string"
+        },
+        "version": {
+          "default": "",
+          "title": "Version",
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "description": "Key of register list EVTYPE",
+              "enum": [
+                "ODD",
+                "HARA",
+                "SRS",
+                "ARCH",
+                "DMP",
+                "DATASHEET",
+                "MODELDOC",
+                "VVPLAN",
+                "VVREP",
+                "FMEA",
+                "IFU",
+                "TD",
+                "QMS",
+                "PMM",
+                "INC",
+                "CERT",
+                "OTHER"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type"
+        },
+        "owner": {
+          "default": "",
+          "title": "Owner",
+          "type": "string"
+        },
+        "confidentiality": {
+          "default": "",
+          "title": "Confidentiality",
+          "type": "string"
+        },
+        "location": {
+          "default": "",
+          "title": "Location",
+          "type": "string"
+        },
+        "revisions": {
+          "default": [],
+          "description": "Oldest first; citations name one of them",
+          "items": {
+            "$ref": "#/$defs/EvidenceRevision"
+          },
+          "title": "Revisions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ev_id"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "EvidenceRevision": {
+      "additionalProperties": false,
+      "description": "One revision of an evidence item (ADR-0046). For kind FILE the file is stored under its SHA-256.",
+      "properties": {
+        "revision": {
+          "description": "Revision label as the client names it, unique within the evidence item",
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date"
+        },
+        "sha256": {
+          "default": "",
+          "description": "FILE only",
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "media_type": {
+          "default": "",
+          "description": "FILE only",
+          "title": "Media Type",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FILE only, in bytes",
+          "title": "Size"
+        },
+        "file_name": {
+          "default": "",
+          "description": "FILE only: original file name",
+          "title": "File Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision"
+      ],
+      "title": "EvidenceRevision",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "A nonconformity or observation, linked to one or more check items, tracked to closure (spec § 4.12).",
+      "properties": {
+        "finding_id": {
+          "minLength": 1,
+          "pattern": "^P\\d{5}-F-\\d{3}$",
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "severity": {
+          "description": "Key of register list SEV",
+          "enum": [
+            "MAJOR",
+            "MINOR",
+            "OBS"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "ci_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Ci Ids",
+          "type": "array"
+        },
+        "nonconformity": {
+          "description": "What does not conform, against which acceptance criterion",
+          "minLength": 1,
+          "title": "Nonconformity",
+          "type": "string"
+        },
+        "required_action": {
+          "default": "",
+          "description": "What has to be achieved to close it (assessor)",
+          "title": "Required Action",
+          "type": "string"
+        },
+        "proposed_remediation": {
+          "default": "",
+          "description": "By the assessee",
+          "title": "Proposed Remediation",
+          "type": "string"
+        },
+        "remediation_evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceCitation"
+          },
+          "title": "Remediation Evidence",
+          "type": "array"
+        },
+        "status": {
+          "default": "OPEN",
+          "description": "Key of register list FSTATUS",
+          "enum": [
+            "OPEN",
+            "PROPOSED",
+            "CLOSED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "closed_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date the assessor verified the closure",
+          "title": "Closed Date"
+        }
+      },
+      "required": [
+        "finding_id",
+        "severity",
+        "ci_ids",
+        "nonconformity"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "ProjectHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "minLength": 1,
+          "pattern": "^P\\d{5}$",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "client": {
+          "default": "",
+          "title": "Client",
+          "type": "string"
+        },
+        "product": {
+          "default": "",
+          "title": "Product",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "use_cases": {
+          "default": "",
+          "title": "Use Cases",
+          "type": "string"
+        },
+        "catalogue_baseline": {
+          "default": "",
+          "title": "Catalogue Baseline",
+          "type": "string"
+        },
+        "boundary_statement": {
+          "default": "",
+          "title": "Boundary Statement",
+          "type": "string"
+        },
+        "agreed_exclusions": {
+          "default": "",
+          "title": "Agreed Exclusions",
+          "type": "string"
+        },
+        "assessor": {
+          "default": "",
+          "title": "Assessor",
+          "type": "string"
+        },
+        "reviewer": {
+          "default": "",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "ProjectHeader",
+      "type": "object"
+    },
+    "ReviewerSignoff": {
+      "additionalProperties": false,
+      "description": "Present = the check item is signed off by the reviewer.",
+      "properties": {
+        "who": {
+          "minLength": 1,
+          "title": "Who",
+          "type": "string"
+        },
+        "when": {
+          "format": "date",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "who",
+        "when"
+      ],
+      "title": "ReviewerSignoff",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A project's complete record (ADR-0046): the seed plus the check-item entries and findings; the catalogue\nbaseline pinned in prj.catalogue_baseline. Exchange format of the assessment application; build_project.py --record\nbuilds the project workbook from it. Cross-references are checked by ctm.record.check.",
+  "properties": {
+    "$schema": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "$Schema"
+    },
+    "prj": {
+      "$ref": "#/$defs/ProjectHeader"
+    },
+    "basis": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BasisEntry"
+      },
+      "title": "Basis",
+      "type": "array"
+    },
+    "tags": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Tag -> value, in the rule vocabulary (e.g. \"AI.learning\": \"static\")",
+      "title": "Tags",
+      "type": "object"
+    },
+    "objects": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AssessmentObject"
+      },
+      "title": "Objects",
+      "type": "array"
+    },
+    "ev": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "title": "Ev",
+      "type": "array"
+    },
+    "ci": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CheckItemEntry"
+      },
+      "title": "Ci",
+      "type": "array"
+    },
+    "findings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "prj"
+  ],
+  "title": "ProjectRecord",
+  "type": "object"
+}

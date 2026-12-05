@@ -49,6 +49,15 @@ def test_projects_list_and_seed():
     assert c.get('/api/projects/P99999').status_code == 404
 
 
+def test_project_record_served_as_seed():
+    """sample_record.json (P26001, read after sample_project.json) is served as its seed part, which evaluates."""
+    c = client()
+    assert c.get('/api/projects').json()[0]['file'] == 'sample_record.json'
+    seed = c.get('/api/projects/P26001').json()
+    assert 'ci' not in seed and 'findings' not in seed and seed['ev'][0]['kind'] == 'FILE'
+    assert c.post('/api/project/evaluate', json={'seed': seed}).status_code == 200
+
+
 def test_evaluate_matches_select_project():
     c = client()
     j = c.post('/api/project/evaluate', json={'seed': seed_json()}).json()

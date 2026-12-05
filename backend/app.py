@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from ctm import vocab
-from ctm.model import ProjectSeed
+from ctm.model import ProjectRecord, ProjectSeed
 from ctm.project import checklist_rows, register_from_vocab, select_project
 from ctm.store import CatalogueError, load_catalogue, seed_inputs, to_tables
 
@@ -51,7 +51,8 @@ class _State:
             tables=t)
 
     def seeds(self):
-        """{project_id: (path, ProjectSeed | None, error)} of all seed files (later directories win)."""
+        """{project_id: (path, ProjectSeed | None, error)} of all seed files (later directories win). A project record
+        (a seed with check-item entries and findings) is validated as a ProjectRecord and served as its seed part."""
         out = {}
         for d in self.projects:
             for path in sorted(glob.glob(os.path.join(d, '*.json'))):
@@ -60,7 +61,11 @@ class _State:
                         data = json.load(f)
                     if not isinstance(data, dict) or 'prj' not in data:
                         continue                    # not a seed (other JSON in the folder)
-                    seed = ProjectSeed.model_validate(data)
+                    if {'ci', 'findings'} & data.keys():
+                        rec = ProjectRecord.model_validate(data)
+                        seed = ProjectSeed.model_validate(rec.model_dump(exclude={'ci', 'findings'}))
+                    else:
+                        seed = ProjectSeed.model_validate(data)
                     out[seed.prj.project_id] = (path, seed, '')
                 except (ValueError, ValidationError) as ex:
                     out[os.path.splitext(os.path.basename(path))[0]] = (path, None, str(ex))

@@ -126,6 +126,12 @@ DEFAULT = {
         ('FMEA', 'FMEA / FTA'), ('IFU', 'Instructions for use'), ('TD', 'Technical documentation'),
         ('QMS', 'QMS procedure'), ('PMM', 'PMM plan / records'), ('INC', 'Incident procedure / records'),
         ('CERT', 'Certificate / DoC'), ('OTHER', 'Other')]],
+    'EVKIND': [('FILE', 'File', '', '', 'Imported into the evidence store (hash, media type, size, file name)'),
+               ('LINK', 'Link', '', '', "URL into the client's document system"),
+               ('REF', 'Reference', '', '', 'Document identified but not accessible to the tool (e.g. seen on site)')],
+    'FSTATUS': [('OPEN', 'Open', 'FFC7CE', '', 'Raised; required action not yet met'),
+                ('PROPOSED', 'Remediation proposed', 'FFEB9C', '', 'Assessee has proposed a remediation'),
+                ('CLOSED', 'Closed', 'C6EFCE', '', 'Remediation verified by the assessor')],
     'AICAT': [
         ('A5', 'A5', '', '', 'Safety component with self-evolving behaviour (MR Annex I Part A item 5)'),
         ('A6', 'A6', '', '', 'Machinery with embedded self-evolving safety system (Part A item 6)'),

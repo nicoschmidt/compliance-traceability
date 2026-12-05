@@ -92,6 +92,7 @@
     },
     "EvidenceItem": {
       "additionalProperties": false,
+      "description": "Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the\nclient's current version as entered in a seed; with revisions, the workbook shows the latest revision instead.",
       "properties": {
         "ev_id": {
           "minLength": 1,
@@ -103,6 +104,24 @@
           "default": "",
           "title": "Title",
           "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "description": "Key of register list EVKIND",
+              "enum": [
+                "FILE",
+                "LINK",
+                "REF"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
         },
         "client_doc_id": {
           "default": "",
@@ -173,12 +192,84 @@
           "default": "",
           "title": "Location",
           "type": "string"
+        },
+        "revisions": {
+          "default": [],
+          "description": "Oldest first; citations name one of them",
+          "items": {
+            "$ref": "#/$defs/EvidenceRevision"
+          },
+          "title": "Revisions",
+          "type": "array"
         }
       },
       "required": [
         "ev_id"
       ],
       "title": "EvidenceItem",
+      "type": "object"
+    },
+    "EvidenceRevision": {
+      "additionalProperties": false,
+      "description": "One revision of an evidence item (ADR-0046). For kind FILE the file is stored under its SHA-256.",
+      "properties": {
+        "revision": {
+          "description": "Revision label as the client names it, unique within the evidence item",
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date"
+        },
+        "sha256": {
+          "default": "",
+          "description": "FILE only",
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "media_type": {
+          "default": "",
+          "description": "FILE only",
+          "title": "Media Type",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "FILE only, in bytes",
+          "title": "Size"
+        },
+        "file_name": {
+          "default": "",
+          "description": "FILE only: original file name",
+          "title": "File Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision"
+      ],
+      "title": "EvidenceRevision",
       "type": "object"
     },
     "ProjectHeader": {

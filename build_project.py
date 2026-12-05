@@ -3,10 +3,15 @@
 
   python build_project.py CATALOGUE.xlsx PROJECT.xlsx --init [--seed SEED.json]   # create input sheets
   python build_project.py CATALOGUE.xlsx PROJECT.xlsx                                # (re)build CIs and views
+  python build_project.py CATALOGUE.xlsx PROJECT.xlsx --record RECORD.json           # build from a project record
 
 Rebuild keeps all editable CI fields (matched by CI ID = <object>/<CR>), keeps manual applicability
 overrides (applicability differs from the previous rule result), and moves CIs that no longer exist
 to sheet CI_ORPHANED. A backup PROJECT.xlsx.bak is written before overwriting.
+
+--record builds the workbook as an export of a project record (ctm.model.ProjectRecord, ADR-0046): the input sheets
+and CI entries come from the record, "Evidence" is rendered from the citations, the finding severity is derived from
+the open findings, and V_FINDINGS lists the findings. The record must pass ctm.record.check.
 """
 import argparse, os, re, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +26,12 @@ from ctm.register import write_register, read_register, as_default_format, label
 from ctm.common import (header, body_cell, add_list_validation, add_status_colours, read_table, col_letter,
                         combine_formula, counts_over, R, BODY, BOLD, CHK_FONT, F, WRAP)
 from ctm.project import AUTO_PREFIX, natkey, select_project, checklist_rows
-from ctm.store import load_project_seed, seed_inputs
+from ctm.record import check as check_record, derived_severity, render_citations
+from ctm.store import CatalogueError, load_project_record, load_project_seed, seed_inputs
+
+
+class RecordError(ValueError):
+    """The project record does not pass ctm.record.check."""
 
 
 # ------------------------------------------------------------------------------------------ init
@@ -72,10 +82,8 @@ def _write_inputs(wb, reg, prj, basis, tags, objects, ev):
 
 # ------------------------------------------------------------------------------------------ build
 def build_project(cat_path, prj_path, out_path=None):
+    """Rebuild a project workbook from its own input sheets and CI entries (round trip)."""
     out_path = out_path or prj_path
-    cat = load_workbook(cat_path)
-    reg = read_register(cat)
-    C = {s: read_table(cat, s, cols) for s, cols in CATALOGUE.items()}
     old = load_workbook(prj_path)
     prj = {r[0]: (r[1] or '') for r in old['PRJ'].iter_rows(min_row=2, values_only=True) if r and r[0]}
     P = {s: read_table(old, s, cols) for s, cols in PROJECT_INPUT.items()}
@@ -84,12 +92,59 @@ def build_project(cat_path, prj_path, out_path=None):
     if 'CI' in old.sheetnames:
         for r in read_table(old, 'CI', CI_COLS):
             old_ci[r['ci_id']] = r
-    pid = prj.get('Project ID') or 'PRJ'
+    return _assemble(load_workbook(cat_path), prj, P['BASIS'], tags, P['OBJECTS'], P['EV'], old_ci, out_path,
+                     backup=out_path == prj_path)
+
+
+def build_from_record(cat_path, record, out_path):
+    """Build a project workbook from a project record (ctm.model.ProjectRecord). Raises RecordError if the record does
+    not pass ctm.record.check; returns the build counts plus the check's warnings."""
+    errors, warnings = check_record(record)
+    if errors:
+        raise RecordError('project record has errors:\n  ' + '\n  '.join(errors))
+    cat = load_workbook(cat_path)
+    reg = read_register(cat)
+    prj, basis, tags, objects, ev = seed_inputs(record)
+    sev = derived_severity(record)
+    entries = {}
+    for c in record.ci:
+        so = c.reviewer_signoff
+        entries[c.ci_id] = dict(
+            ci_id=c.ci_id, rule_applicability='', applicability=_reg_label(reg, 'APPL', c.applicability),
+            applicability_justification=c.applicability_justification,
+            evidence_refs=render_citations(c.evidence_citations), client_statement=c.client_statement,
+            assessor_remarks=c.assessor_remarks, verdict=_reg_label(reg, 'VERDICT', c.verdict),
+            finding_severity=_reg_label(reg, 'SEV', sev.get(c.ci_id)), reviewer_remarks=c.reviewer_remarks,
+            reviewer_signoff=f'{so.who}, {so.when.isoformat()}' if so else '')
+    findings = [dict(finding_id=f.finding_id, severity=_reg_label(reg, 'SEV', f.severity),
+                     status=_reg_label(reg, 'FSTATUS', f.status), ci_ids='; '.join(f.ci_ids),
+                     nonconformity=f.nonconformity, required_action=f.required_action,
+                     proposed_remediation=f.proposed_remediation,
+                     remediation_evidence=render_citations(f.remediation_evidence),
+                     closed_date=f.closed_date.isoformat() if f.closed_date else '')
+                for f in record.findings]
+    info = _assemble(cat, prj, basis, tags, objects, ev, entries, out_path, backup=True, findings=findings)
+    return dict(info, findings=len(findings), warnings=warnings)
+
+
+def _reg_label(reg, lst, key):
+    if not key:
+        return ''
+    if lst not in reg:
+        raise RecordError(f'register list {lst} is missing in the catalogue workbook: regenerate it with make_catalogue.py')
+    return label(reg, lst, key)
+
+
+def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup, findings=None):
+    """Build the project workbook from its inputs (labels) and the previous CI entries {ci_id: CI row}. With
+    `findings` (rows of a project record), V_FINDINGS lists them; otherwise it lists the CIs with a severity."""
+    reg = read_register(cat)
+    C = {s: read_table(cat, s, cols) for s, cols in CATALOGUE.items()}
+    old_ci = dict(old_ci)
 
     role_attr = {e['label']: e['attr'] for e in reg['SPROLE']}
     sd_status = {r['sd_id']: r['lifecycle_status'] for r in C['SD']}
-    basis = [b['sd_id'] for b in P['BASIS'] if b['sd_id']]
-    objects = P['OBJECTS']
+    basis = [b['sd_id'] for b in basis_rows if b['sd_id']]
     S = select_project(C, reg, basis, tags, objects)
     sp, sr, links, crs, children, corr, subst, guid = S.sp, S.sr, S.links, S.crs, S.children, S.corr, S.subst, S.guid
 
@@ -114,7 +169,7 @@ def build_project(cat_path, prj_path, out_path=None):
     # ---- workbook
     wb = Workbook(); wb.remove(wb.active)
     write_register(wb, as_default_format(reg))
-    _write_inputs(wb, reg, prj, P['BASIS'], tags, objects, P['EV'])
+    _write_inputs(wb, reg, prj, basis_rows, tags, objects, ev)
     nCI = max(len(ci_rows), 1) + 1
     ci = _write_ci(wb, reg, ci_rows, nCI)
     if orphaned:
@@ -132,9 +187,12 @@ def build_project(cat_path, prj_path, out_path=None):
     _v_register_view(wb, 'V_EXCLUSIONS', 'excl_idx', nCI,
                      ['ci_id', 'object_id', 'cr_id', 'title', 'applicability_justification'],
                      'Items not in scope (agreed) – to be disclosed in the conformity report')
-    _v_register_view(wb, 'V_FINDINGS', 'find_idx', nCI,
-                     ['ci_id', 'object_id', 'cr_id', 'title', 'verdict', 'finding_severity', 'assessor_remarks'],
-                     'Findings register (Major / Minor / Observation)')
+    if findings is None:
+        _v_register_view(wb, 'V_FINDINGS', 'find_idx', nCI,
+                         ['ci_id', 'object_id', 'cr_id', 'title', 'verdict', 'finding_severity', 'assessor_remarks'],
+                         'Findings register (Major / Minor / Observation)')
+    else:
+        _v_findings(wb, reg, findings)
     for sd_id in basis:
         _v_checklist(wb, S, sd_id, ci_rows, v_sr)
     _v_summary(wb, reg, prj, basis, nCI, v_cr, v_sr, v_sp)
@@ -145,7 +203,7 @@ def build_project(cat_path, prj_path, out_path=None):
     order += ['V_SP', 'V_SR', 'V_LINK', 'V_CR', 'V_PRESUMPTION']
     order += [s for s in wb.sheetnames if s not in order]
     wb._sheets = [wb[s] for s in order]
-    if os.path.exists(out_path) and out_path == prj_path:
+    if backup and os.path.exists(out_path):
         shutil.copyfile(out_path, out_path + '.bak')
     wb.save(out_path)
     return dict(ci=len(ci_rows), cr=len(crs), sr=len(sr), sp=len(sp), links=len(links), orphaned=len(orphaned),
@@ -388,6 +446,26 @@ def _v_register_view(wb, name, idx_key, nCI, keys, title):
     ws.freeze_panes = 'B4'
 
 
+FINDING_COLS = [('finding_id', 'Finding ID', 16), ('severity', 'Severity', 12), ('status', 'Status', 16),
+                ('ci_ids', 'Check items', 34), ('nonconformity', 'Nonconformity', 44),
+                ('required_action', 'Required action', 36), ('proposed_remediation', 'Proposed remediation', 36),
+                ('remediation_evidence', 'Remediation evidence', 24), ('closed_date', 'Closed', 11)]
+
+
+def _v_findings(wb, reg, findings):
+    """Findings of a project record, one row per finding (ADR-0046)."""
+    ws = wb.create_sheet('V_FINDINGS')
+    ws['A1'] = 'Findings register (from the project record)'; ws['A1'].font = Font(name=F, bold=True, size=12)
+    header(ws, [lab for _, lab, _ in FINDING_COLS], [w for _, _, w in FINDING_COLS], row=3)
+    for i, f in enumerate(findings, 4):
+        for j, (k, _, _) in enumerate(FINDING_COLS, 1):
+            body_cell(ws, i, j, f[k] or None)
+    last = max(len(findings), 1) + 3
+    add_status_colours(ws, f'B4:B{last}', '$B4', reg, ['SEV'])
+    add_status_colours(ws, f'C4:C{last}', '$C4', reg, ['FSTATUS'])
+    ws.freeze_panes = 'B4'; ws.auto_filter.ref = f'A3:{get_column_letter(len(FINDING_COLS))}{last}'
+
+
 def _v_checklist(wb, S, sd_id, ci_rows, v_sr):
     ws = wb.create_sheet(f'V_CL_{sd_id}'[:31])
     ws['A1'] = f'Checklist view in the clause order of {sd_id} (read-only mirror of sheet CI – enter data in CI)'
@@ -507,7 +585,10 @@ def _readme(wb):
         ('Applicability vs verdict', 'Applicability decides IF an item is assessed (Applicable, N/A, Inherited, Not in scope (agreed)); '
                                      'verdict (Pass/Fail/Info needed/Pending) is only for Applicable items.'),
         ('Rule result (auto)', 'Applicability proposed by the CR rule from TAGS. If you change Applicability, the rebuild keeps your value.'),
-        ('Evidence', 'Cite evidence IDs from sheet EV in "Evidence (IDs + section)", e.g. "P26001-EV-002 §4".'),
+        ('Evidence', 'Cite evidence IDs from sheet EV in "Evidence (IDs + section)", e.g. "P26001-EV-002 §4". In a '
+                     'workbook built from a project record (--record), the evidence column is rendered from the '
+                     'citations, the finding severity is derived from the open findings, and V_FINDINGS lists the '
+                     'findings; change the record, not the workbook.'),
         ('Views', 'V_SUMMARY (counts), V_FINDINGS, V_EXCLUSIONS (for the conformity report), V_CL_<SD> (checklist in a source\'s '
                   'clause order), V_SP / V_SR / V_CR (roll-up per provision / source requirement / common requirement), '
                   'V_PRESUMPTION (Annex ZA and legal-bridge claims).'),
@@ -526,8 +607,19 @@ if __name__ == '__main__':
     ap.add_argument('catalogue'); ap.add_argument('project')
     ap.add_argument('--init', action='store_true')
     ap.add_argument('--seed', help='project seed JSON (e.g. projects/P26901.json) to pre-fill the input sheets on --init')
+    ap.add_argument('--record', help='project record JSON: build the workbook from it (export, overwrites PROJECT)')
     a = ap.parse_args()
-    if a.init:
+    if a.init and a.record:
+        ap.error('--init and --record exclude each other')
+    if a.record:
+        try:
+            info = build_from_record(a.catalogue, load_project_record(a.record), a.project)
+        except (CatalogueError, RecordError) as ex:
+            sys.exit(str(ex))
+        for w in info.pop('warnings'):
+            print('WARNING', w)
+        print(info)
+    elif a.init:
         print(init_project(a.catalogue, a.project, load_project_seed(a.seed) if a.seed else None))
     else:
         print(build_project(a.catalogue, a.project))

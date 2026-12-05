@@ -22,6 +22,14 @@ numbers are given for those who can follow them.
   generates the read-only catalogue workbook, `build_project.py` creates and
   rebuilds project workbooks. All of them load the master list, the public
   packs and any packs named by `--pack`, `CTM_PACKS` or `ctm.local.json`.
+- **The project record.** A project's complete record — the seed, the
+  entries per check item with structured evidence citations, and the
+  findings — is one JSON document defined in `ctm/model.py`
+  (`ProjectRecord`, schema `schemas/project_record.schema.json`) and checked
+  by `ctm/record.py`. It is the exchange format of the assessment
+  application, a public and versioned contract: a change to it is a change
+  to the method. `build_project.py --record` builds the project workbook
+  from it (ADR-0046).
 - **The web viewer.** `backend/` (FastAPI) and `frontend/` (React, Vite)
   browse the same store and compute applicability with the same code as the
   workbooks (`ctm/project.py`).
@@ -34,3 +42,6 @@ numbers are given for those who can follow them.
   the git-ignored `data/`.
 - Without the private packs, the master list still lists every requirement,
   but not which source it gives compliance against.
+- Project records and seeds are client data and stay in the private
+  repository; this one holds only the model, the schema and a synthetic
+  sample record.

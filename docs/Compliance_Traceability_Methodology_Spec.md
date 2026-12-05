@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 0.3.9 (decisions as ADRs in the project repository; checkpoint reports moved there) |
-| **Date** | 25 October 2026 |
+| **Version** | 0.3.10 (project record: evidence revisions, evidence citations, findings) |
+| **Date** | 5 December 2026 |
 | **Project** | Functional Safety & AI — assessment of AI systems under the Machinery Regulation (EU) 2023/1230 |
 | **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. |
 | **Predecessor** | `MR_AIA_Traceability_Step1.xlsx` (MR Annex III ↔ AI Act matrix, 8 Oct 2026) |
@@ -24,6 +24,7 @@
 | 0.3.7 | 17 Oct 2026 | Repository split (§ 7, § 8.3, D0040): the public repository holds code, schemas, spec, the legal sources and the master list of all publishable CRs (the *core*); licensed sources are *packs* (private repository) with their raw and derived files, pack-own CRs, CR overlays and decisions. References point from a pack to the core only. New CR attribute `provenance`, *dormant* CRs (§ 4.5); CR overlays with source-conditional rules via the implicit tag `basis.<SD>` (§ 4.6, § 8.3). Neutral terminology in the public catalogue: tags `TS.AUL`/`TS.SWTC` renamed `AI.usage_level`/`AI.tech_class` (TR 5469 terms, D0042); TS 22440-1 wording, draft values and rating-derived rules moved to pack overlays, 24 CRs that mirror the draft's structure kept in the pack until publication (D0041). Pilot record moved to the private repository (§ 9). |
 | 0.3.8 | 18 Oct 2026 | Master list and packs (§ 7, § 8.3, D0043): `catalogue/` is the public master list of **all** CRs (incl. the 24 former pack CRs, reworded, D0046) with the list of known packs; every source document is its own pack with the same format and loading for public and private packs (public: MR, AIA, MR-AIDA; private: TS22440-1, TR5469). CR overlays, pack-own CRs, `provenance`, dormant CRs and the implicit tag `basis.<SD>` removed. Source-specific applicability and guidance are attributes of the coverage link: `condition` (OR across the sources of the basis, nearest linked CR per source) and `guidance` (§ 4.5, § 5.4, D0044). Several full-refinement sets per CR (§ 4.5, D0045; closes D31). Unreached CRs are warned as orphans only when all known packs are loaded (§ 8.3). Standard terms and clause references may be used in CR text (§ 7). Pilot P26901 unchanged (302 CIs, 275 applicable, 12 substitutions, 4,384 statuses identical). |
 | 0.3.9 | 25 Oct 2026 | Decisions D1–D38 moved to architecture decision records (ADR-0003 to ADR-0040) in the private project repository `compliance-traceability-project`; § 10 keeps the mapping, so that references in the catalogue data and in this document stay resolvable. Checkpoint reports moved there from `docs/` (§ 7). Catalogue decisions (D0001 ff.) unchanged. |
+| 0.3.10 | 5 Dec 2026 | Project record (ADR-0046): one validated JSON document with the seed, the check-item entries and the findings, from which the project workbook can be built (§ 4.7, § 8.1). Check items cite evidence by item, revision and locator; the free-text `evidence_refs` is rendered in the workbook, no longer stored (§ 4.8). Evidence items have a kind (file, link, reference) and revisions (§ 4.9). Findings are entities with their own ID, the check items they affect, required action, proposed remediation and a status up to verified closure; a check item's finding severity is derived from its open findings, and a Fail needs an open Major or Minor finding (new § 4.12, § 5.5, § 6.1). New register lists `EVKIND`, `FSTATUS`. |
 
 ---
 
@@ -258,7 +259,7 @@ Evaluation is three-valued. A rule is **undetermined** if a tag it needs is unse
 | Technology element (TR 5469 7.1 / TS 22440 5.2) | TE | TE-01 trained detector (Class II); TE-02 inference software stack (Class I); TE-03 inference hardware (Class I). One TE object per group of elements of the same class; check items CR.GEN.006.1/.2 |
 | Development process / toolchain | DEV | Data pipeline, training, labelling, simulation toolchain |
 
-The project record holds: client, product, use case(s), selected SD editions, catalogue baseline, tag values, a **boundary statement** (what is inside the object of assessment and what is inherited from the host machine or the organisation), a list of **agreed exclusions** (each with an agreement reference, e.g. offer or contract clause), and the list of objects.
+The project record holds: client, product, use case(s), selected SD editions, catalogue baseline, tag values, a **boundary statement** (what is inside the object of assessment and what is inherited from the host machine or the organisation), a list of **agreed exclusions** (each with an agreement reference, e.g. offer or contract clause), and the list of objects. Together with the evidence register (§ 4.9), the entries per check item (§ 4.8) and the findings (§ 4.12) this is the **project record**: one JSON document, validated by the data model, from which the project workbook can be built (§ 8.1). It pins the catalogue baseline it was assessed against.
 
 ### 4.8 Check item (CI) — one checklist line
 
@@ -270,12 +271,15 @@ The project record holds: client, product, use case(s), selected SD editions, ca
 | `rule_applicability` | system | Applicability proposed by the CR's rule from the project tags. If the assessor's `applicability` differs, it is treated as a manual override and kept on rebuild. |
 | `applicability` | assessor | **Applicable** · **N/A – feature absent** · **N/A – hazard absent** (with RA reference) · **Inherited** (assessed elsewhere: ORG-level CI, host-machine DoC, supplier certificate) · **Not in scope (agreed)** (deliberately not assessed, by agreement with the client, e.g. out of the agreed boundary) |
 | `applicability_justification` | assessor | Mandatory for every value other than Applicable. For *Not in scope*: the agreement reference. |
-| `evidence_refs` | client | Evidence IDs from the EV register, each with a section or page pointer, e.g. `P26001-EV-002 §4` |
-| `client_statement` | client | Compliance statement |
-| `assessor_remarks` | assessor | |
-| `verdict` | assessor | **Pass · Fail · Info needed · Pending**. Only for Applicable items; empty otherwise. |
-| `finding_severity` | assessor | **Major · Minor** for Fail. **Observation** can also be raised on a Pass (improvement potential, no nonconformity). |
-| `reviewer_remarks`, `reviewer_signoff` | reviewer | Four-eyes principle on assessments |
+| `evidence_citations` | client | Structured citations of the evidence register (§ 4.9): evidence ID, revision, locator (section, page, table), optional note. The workbook renders them as text, e.g. `P26001-EV-002 §4` (column *Evidence*, formerly the stored free text `evidence_refs`). |
+| `client_statement` | client | Compliance statement: *how* the requirement is fulfilled, in the assessee's words |
+| `assessor_remarks` | assessor | Rationale for the verdict |
+| `verdict` | assessor | **Pass · Fail · Info needed · Pending**. Only for Applicable items; empty otherwise. A Fail needs at least one open Major or Minor finding (§ 4.12). |
+| `finding_ids` | assessor | The findings raised on this item (§ 4.12) |
+| `finding_severity` | derived | The highest severity among the item's **open** findings: **Major · Minor** for nonconformities, **Observation** (improvement potential, no nonconformity, may be raised on a Pass) |
+| `reviewer_remarks`, `reviewer_signoff` | reviewer | Four-eyes principle on assessments; the sign-off records who and when |
+
+The entries are stored per check item, keyed by `ci_id`, in the project record (§ 4.7); enumerated fields hold register keys (§ 6.3). An entry without `applicability` takes the rule proposal.
 
 Partial verdicts are deliberately not allowed at CI level: an atomic item passes or fails. "Partial" exists only at roll-up level (§ 5.6).
 
@@ -285,7 +289,15 @@ Partial verdicts are deliberately not allowed at CI level: an atomic item passes
 
 ### 4.9 Evidence item (EV)
 
-`ev_id`, title, client document ID, version/date, work-product type, owner, confidentiality, storage location. Links EV ↔ CI are many-to-many. In v1 they are recorded in the CI field `evidence_refs`, which cites EV IDs (fixed-width numbering, so `EV-001` never matches `EV-0010`) plus a section pointer. The EV sheet counts how many CIs cite each document. One document typically supports many CIs, so the client sees one evidence request per document, not one per CI.
+`ev_id`, title, **kind**, client document ID, version/date, work-product type, owner, confidentiality, storage location, **revisions**. Every document or test report gets one ID in the project's evidence register (fixed-width numbering, so `EV-001` never matches `EV-0010`), which stays the same across its revisions.
+
+| Kind (register list `EVKIND`) | Meaning | Revision data |
+|---|---|---|
+| **File** | Imported into the evidence store | Label, date, SHA-256, media type, size, original file name |
+| **Link** | A URL into the client's document system (storage location) | Label, date |
+| **Reference** | A document identified but not accessible to the tool, e.g. seen on site | Label, date |
+
+Links EV ↔ CI are many-to-many. A check item cites evidence with **citations** (§ 4.8): evidence ID, revision, locator, optional note. A citation records the revision current when it was made, so a verdict stays tied to what was reviewed after the client supplies a new version; findings cite their remediation evidence the same way (§ 4.12). Every citation must name an existing evidence item and one of its revisions. The EV sheet shows the latest revision and counts how many CIs cite each document. One document typically supports many CIs, so the client sees one evidence request per document, not one per CI.
 
 ### 4.10 Declared correspondence (SP ↔ SP)
 
@@ -296,6 +308,25 @@ Declared correspondences are **authoritative inputs for the presumption statemen
 ### 4.11 Decision log (interpretation register)
 
 Every catalogue-level decision is logged: merge, split, derived SR, link type chosen, refinement, catalogue-level N/A, conflict resolution, and acceptance-criterion choice. Each entry records ID, date, author, affected SR/CR, rationale and source references (governance: author only, D4). This makes the catalogue defensible in front of a notified body or a market surveillance authority.
+
+### 4.12 Finding
+
+A finding records one nonconformity or observation and tracks it to closure. One cause, such as a missing document, often affects many check items, so a finding is an entity of its own, linked to one or more check items, and the client sees one finding per cause with its remediation, not one remark per check item.
+
+| Field | Filled by | Notes |
+|---|---|---|
+| `finding_id` | system | `<P>-F-<nnn>` (§ 6.1) |
+| `severity` | assessor | Register list `SEV`: **Major · Minor · Observation** |
+| `ci_ids` | assessor | One or more check items; each of them lists the finding in its `finding_ids` |
+| `nonconformity` | assessor | What does not conform, against which acceptance criterion |
+| `required_action` | assessor | What has to be achieved to close it |
+| `proposed_remediation`, `remediation_evidence` | client | The assessee's remediation and the evidence for it (citations, § 4.9) |
+| `status`, `closed_date` | assessor | Register list `FSTATUS`: **Open** → **Remediation proposed** → **Closed** (verified by the assessor, with date) |
+
+**Rules:**
+- A check item's `finding_severity` is the highest severity among its open findings (not *Closed*). A closed finding no longer counts; the verdict is changed by the assessor, not by the finding.
+- A check item with verdict Fail has at least one open Major or Minor finding. An Observation may be raised on a Pass; a Major or Minor finding on a Pass is flagged.
+- Severity and status are register lists, so that other scales can be added without a change of the data model.
 
 ---
 
@@ -355,10 +386,10 @@ For each SR:
 ### 5.5 Assessment execution
 
 1. Issue the evidence request list, grouped by **expected work product** (not by CI).
-2. The client links evidence and writes compliance statements.
-3. The assessor assesses using the CR's acceptance criterion and `assessor_guidance`, and records remarks, verdict and finding severity. *Info needed* goes back to the client.
+2. The client registers evidence (§ 4.9), cites it per check item and writes compliance statements.
+3. The assessor assesses using the CR's acceptance criterion and `assessor_guidance`, and records remarks and verdict, and raises findings with their required action (§ 4.12). *Info needed* goes back to the client.
 4. The reviewer signs off.
-5. Findings are tracked to closure.
+5. Findings are tracked to closure: the client proposes a remediation with evidence, the assessor verifies and closes the finding and revises the verdict.
 
 ### 5.6 Roll-up and reporting
 
@@ -417,6 +448,7 @@ For each SR:
 | Common requirement | `CR.<DOMAIN>.<nnn>[.<n>]` (child suffix) | `CR.PERF.004.2` |
 | Project / object / evidence | `P<yy><nnn>` / `<P>-<LEVEL>-<nn>` / `<P>-EV-<nnn>` (fixed width) | `P26001-AIF-01`, `P26001-EV-002` |
 | Check item | `<object_id>/<cr_id>` | `P26001-AIF-01/CR.PERF.004.2` |
+| Finding | `<P>-F-<nnn>` (fixed width) | `P26001-F-003` |
 
 | Coverage link / correspondence / decision | (SR, CR) pair, shown as `L<nnnn>` (generated at export, catalogue order) / `C<nnnn>` / `D<nnnn>` | `L0017` |
 | Pack | SD ID of its source document | `TS22440-1` |
@@ -507,7 +539,7 @@ Rules for the public part: all leaf requirements are public CRs (project-owner d
 | `packs/<PACK>/sources/<SD>/derived.json` | *Our work on that source:* the SD record; one annotation per provision (role, in catalogue scope, scope note, short label, condition text; rule A10); the SRs, each with its coverage links to CRs of the master list (with optional condition and guidance, § 4.5); and the declared correspondences (§ 4.10) claimed by this source. |
 | `packs/<PACK>/decisions.json` | Optional: decisions specific to the pack's source |
 
-The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1); labels appear only in the workbooks. Applicability rules and project tags use the rule vocabulary (§ 4.6). Project seeds (`projects/<P>.json`) pre-fill a new project workbook.
+The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1); labels appear only in the workbooks. Applicability rules and project tags use the rule vocabulary (§ 4.6). Project seeds (`projects/<P>.json`) pre-fill a new project workbook. A **project record** (§ 4.7) is a project seed plus the check-item entries and the findings, with its own JSON Schema (`schemas/project_record.schema.json`); it is the exchange format of a project outside the workbook, and the project workbook can be built from it. Its cross-references (citations, finding links, the Fail rule of § 4.12) are checked by `ctm/record.py` before a workbook is built.
 
 **Two kinds of workbook:**
 
@@ -524,7 +556,9 @@ The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1
 | `make_catalogue.py CAT_DIR OUT.xlsx [--internal] [--pack DIR …] [--public-only \| --no-packs]` | Generate the catalogue workbook with register, drop-downs and check columns. Text of licensed sources is omitted unless `--internal` is given (assessor reference only, never for clients) |
 | `build_project.py CAT.xlsx PRJ.xlsx --init [--seed P.json]` | Create the project input sheets (tags pre-listed from the register; optionally pre-filled from a project seed) |
 | `build_project.py CAT.xlsx PRJ.xlsx` | (Re)build CIs and all views. Keeps every CI entry (matched by CI ID) and manual applicability overrides; writes removed CIs to `CI_ORPHANED`; saves a `.bak` first. |
+| `build_project.py CAT.xlsx PRJ.xlsx --record RECORD.json` | Build the project workbook from a project record (export): input sheets and CI entries from the record, *Evidence* rendered from the citations, finding severity derived from the open findings, `V_FINDINGS` listing the findings; entries of CIs that no longer exist go to `CI_ORPHANED`. Refuses a record that fails the checks. |
 | `tests/test_model.py` | Data model and store on the public catalogue and the sample fixtures (`tests/fixtures/sample/` master list + public packs, `extra_packs/DEMO` synthetic private pack): checks clean, checkpoint metrics, amendments, canonical files, schemas up to date, workbook columns consistent with the model, seeded-error detection, pack loading and order, known-pack orphan logic, link conditions (OR, nearest link), refinement sets |
+| `tests/test_record.py`, `tests/test_project.py` | Project record: checks and derived severity on a synthetic sample record (`tests/fixtures/sample_record.json`); workbook built from the record; selection on the JSON store equal to the workbook |
 | `tests/test_full_catalogue.py` (private repository) | Public catalogue + private packs: checks clean, full metrics, link conditions, licensed text not exported, pilot build (302 CIs, 275 applicable) |
 | `tests/test_phase1.py` | End-to-end test: checker, rebuild preservation, recalculation without formula errors, Excel roll-up equal to an independent Python implementation, hand-written scenario expectations, label rename propagation |
 

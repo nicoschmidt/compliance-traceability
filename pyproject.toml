@@ -18,4 +18,4 @@ packages = ["ctm", "backend"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "backend/tests"]
-python_files = ["test_model.py", "test_project.py", "test_api.py"]   # tests/test_phase1.py is a script (needs OUTDIR and a LibreOffice recalc script)
+python_files = ["test_model.py", "test_project.py", "test_record.py", "test_api.py"]   # tests/test_phase1.py is a script (needs OUTDIR and a LibreOffice recalc script)

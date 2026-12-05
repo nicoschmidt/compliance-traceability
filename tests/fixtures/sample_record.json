@@ -1,0 +1,297 @@
+{
+  "$schema": "../../schemas/project_record.schema.json",
+  "prj": {
+    "project_id": "P26001",
+    "client": "SAMPLE client",
+    "product": "Camera-based person detection (slow-down / stop)",
+    "description": "Test project for the Phase-1 template; not a real assessment.",
+    "use_cases": "UC1a, UC1b, UC2-G",
+    "catalogue_baseline": "CAT-SAMPLE",
+    "boundary_statement": "AI safety component incl. safety logic; host machine excluded.",
+    "agreed_exclusions": "PHYS domain (noise etc.) – offer 2026-117 §3",
+    "assessor": "A. Assessor",
+    "reviewer": "R. Reviewer",
+    "start_date": "2026-10-09"
+  },
+  "basis": [
+    {
+      "sd_id": "MR",
+      "edition": "2023",
+      "use_case": "UC1A"
+    },
+    {
+      "sd_id": "AIA",
+      "edition": "consolidated 2026-07",
+      "use_case": "UC1A"
+    },
+    {
+      "sd_id": "MR-AIDA",
+      "edition": "anticipated",
+      "use_case": "UC1A"
+    },
+    {
+      "sd_id": "EN18228",
+      "edition": "ENQ",
+      "use_case": "UC1B"
+    },
+    {
+      "sd_id": "TR5469",
+      "edition": "2024",
+      "use_case": "UC2G"
+    }
+  ],
+  "tags": {
+    "AI.cat": "B15",
+    "AI.learning": "static",
+    "AIA.high_risk_6_1": "tbd",
+    "AI.usage_level": "A1",
+    "AI.tech_class": "II",
+    "INT.PL": "d",
+    "sys.control_system": "yes",
+    "sys.protective_device": "yes",
+    "sys.supervisory_function": "no",
+    "sys.hmi": "yes",
+    "feat.mobile": "no",
+    "scope.FR": "no"
+  },
+  "objects": [
+    {
+      "object_id": "P26001-ORG-01",
+      "level": "ORG",
+      "name": "Manufacturer",
+      "description": "Provider / manufacturer organisation"
+    },
+    {
+      "object_id": "P26001-PRD-01",
+      "level": "PRD",
+      "name": "Camera protective device",
+      "description": "Safety component placed on the market"
+    },
+    {
+      "object_id": "P26001-SF-01",
+      "level": "SF",
+      "name": "Slow-down on person detection",
+      "parent_object": "P26001-PRD-01"
+    },
+    {
+      "object_id": "P26001-SF-02",
+      "level": "SF",
+      "name": "Stop on person in protective field",
+      "parent_object": "P26001-PRD-01"
+    },
+    {
+      "object_id": "P26001-AIF-01",
+      "level": "AIF",
+      "name": "CNN person detector",
+      "parent_object": "P26001-PRD-01"
+    }
+  ],
+  "ev": [
+    {
+      "ev_id": "P26001-EV-001",
+      "title": "V&V plan",
+      "kind": "FILE",
+      "client_doc_id": "DOC-VV-01",
+      "type": "VVPLAN",
+      "revisions": [
+        {
+          "revision": "1.1",
+          "date": "2026-09-15",
+          "sha256": "30bab70ebcc8bff10c779219635936134d43cf343d8d522ed58474dfb095c91b",
+          "media_type": "application/pdf",
+          "size": 482113,
+          "file_name": "DOC-VV-01_v1.1.pdf"
+        },
+        {
+          "revision": "1.2",
+          "date": "2026-10-20",
+          "sha256": "7614a0f544e650c3616ac7cd738a9dc851e2af5bc49e5cab9990e6a704834186",
+          "media_type": "application/pdf",
+          "size": 501877,
+          "file_name": "DOC-VV-01_v1.2.pdf"
+        }
+      ]
+    },
+    {
+      "ev_id": "P26001-EV-002",
+      "title": "Test report person detection",
+      "kind": "LINK",
+      "client_doc_id": "DOC-TR-07",
+      "type": "VVREP",
+      "location": "https://dms.example.com/docs/DOC-TR-07",
+      "revisions": [
+        {
+          "revision": "1.0",
+          "date": "2026-10-01"
+        }
+      ]
+    },
+    {
+      "ev_id": "P26001-EV-003",
+      "title": "Instructions for use",
+      "kind": "REF",
+      "client_doc_id": "IFU-01",
+      "type": "IFU",
+      "location": "Seen on site, 2026-10-12",
+      "revisions": [
+        {
+          "revision": "A",
+          "date": "2026-08-30"
+        },
+        {
+          "revision": "B",
+          "date": "2026-11-18"
+        }
+      ]
+    }
+  ],
+  "ci": [
+    {
+      "ci_id": "P26001-SF-01/CR.FS.001",
+      "verdict": "PASS",
+      "reviewer_remarks": "Agreed.",
+      "reviewer_signoff": {
+        "who": "R. Reviewer",
+        "when": "2026-11-25"
+      }
+    },
+    {
+      "ci_id": "P26001-AIF-01/CR.PERF.004.1",
+      "evidence_citations": [
+        {
+          "ev_id": "P26001-EV-001",
+          "revision": "1.2",
+          "locator": "§3"
+        }
+      ],
+      "client_statement": "Metric set defined in the V&V plan.",
+      "assessor_remarks": "Metric set adequate; add per-pose breakdown.",
+      "verdict": "PASS",
+      "finding_ids": [
+        "P26001-F-002"
+      ]
+    },
+    {
+      "ci_id": "P26001-AIF-01/CR.PERF.004.2",
+      "evidence_citations": [
+        {
+          "ev_id": "P26001-EV-001",
+          "revision": "1.1",
+          "locator": "§4",
+          "note": "assessed before 1.2"
+        }
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "ci_id": "P26001-AIF-01/CR.PERF.004.3",
+      "evidence_citations": [
+        {
+          "ev_id": "P26001-EV-002",
+          "revision": "1.0"
+        }
+      ],
+      "assessor_remarks": "Confidence level not stated.",
+      "verdict": "INFO"
+    },
+    {
+      "ci_id": "P26001-PRD-01/CR.PERF.004.4",
+      "evidence_citations": [
+        {
+          "ev_id": "P26001-EV-003",
+          "revision": "B",
+          "locator": "§7"
+        }
+      ],
+      "verdict": "PASS",
+      "finding_ids": [
+        "P26001-F-003"
+      ]
+    },
+    {
+      "ci_id": "P26001-PRD-01/CR.PHYS.001",
+      "applicability": "NIS",
+      "applicability_justification": "Offer 2026-117 §3"
+    },
+    {
+      "ci_id": "P26001-ORG-01/CR.PMM.001",
+      "applicability": "INHERITED",
+      "applicability_justification": "ORG assessment P25014 (2025-11)"
+    },
+    {
+      "ci_id": "P26001-SF-01/CR.ROB.001.1",
+      "assessor_remarks": "No second channel.",
+      "verdict": "FAIL",
+      "finding_ids": [
+        "P26001-F-001"
+      ]
+    },
+    {
+      "ci_id": "P26001-SF-02/CR.ROB.001.1",
+      "verdict": "FAIL",
+      "finding_ids": [
+        "P26001-F-001"
+      ]
+    },
+    {
+      "ci_id": "P26001-SF-01/CR.ROB.001.2",
+      "verdict": "PASS"
+    },
+    {
+      "ci_id": "P26001-SF-02/CR.ROB.001.2",
+      "verdict": "PASS"
+    },
+    {
+      "ci_id": "P26001-PRD-01/CR.GEN.999",
+      "client_statement": "Entry of a check item the catalogue no longer has."
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "P26001-F-001",
+      "severity": "MAJOR",
+      "ci_ids": [
+        "P26001-SF-01/CR.ROB.001.1",
+        "P26001-SF-02/CR.ROB.001.1"
+      ],
+      "nonconformity": "Single-channel detection: no second channel or diagnostic coverage for the required PL.",
+      "required_action": "Demonstrate the fault tolerance required for the PL.",
+      "proposed_remediation": "Add a second camera channel with cross-monitoring.",
+      "remediation_evidence": [
+        {
+          "ev_id": "P26001-EV-001",
+          "revision": "1.2",
+          "locator": "§6"
+        }
+      ],
+      "status": "PROPOSED"
+    },
+    {
+      "finding_id": "P26001-F-002",
+      "severity": "OBS",
+      "ci_ids": [
+        "P26001-AIF-01/CR.PERF.004.1"
+      ],
+      "nonconformity": "Performance metrics are not broken down per pose."
+    },
+    {
+      "finding_id": "P26001-F-003",
+      "severity": "MINOR",
+      "ci_ids": [
+        "P26001-PRD-01/CR.PERF.004.4"
+      ],
+      "nonconformity": "Instructions for use did not state the detection limits.",
+      "required_action": "State the detection limits in the instructions for use.",
+      "proposed_remediation": "New section 7 in revision B.",
+      "remediation_evidence": [
+        {
+          "ev_id": "P26001-EV-003",
+          "revision": "B",
+          "locator": "§7"
+        }
+      ],
+      "status": "CLOSED",
+      "closed_date": "2026-11-20"
+    }
+  ]
+}

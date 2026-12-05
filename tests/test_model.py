@@ -9,7 +9,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
 from ctm import checks, model, rules, schemas, vocab                                # noqa: E402
 from ctm.schema import CATALOGUE, PROJECT_INPUT                                      # noqa: E402
 from ctm.store import (CatalogueError, catalogue_files, default_packs, dumps_model, load_catalogue,  # noqa: E402
-                       load_project_seed, read_model, resolve_packs, to_tables)
+                       load_project_record, load_project_seed, read_model, resolve_packs, to_tables)
 from ctm.vocab import VocabRef                                                       # noqa: E402
 from backbone_metrics import metrics                                                 # noqa: E402
 
@@ -19,6 +19,7 @@ SAMPLE = os.path.join(FIX, 'sample', 'catalogue')         # sample master list; 
 EXTRA = os.path.join(FIX, 'extra_packs')                  # directory of extra (private) packs: DEMO
 DEMO = os.path.join(EXTRA, 'DEMO')                        # synthetic licensed pack (spec § 8.3)
 SEEDS = [os.path.join(FIX, 'sample_project.json')]
+RECORDS = [os.path.join(FIX, 'sample_record.json')]
 
 
 @pytest.fixture(scope='module')
@@ -302,6 +303,19 @@ def test_seeds_canonical(path):
     assert dumps_model(load_project_seed(path), path) == open(path, encoding='utf-8').read()
 
 
+@pytest.mark.parametrize('path', RECORDS)
+def test_records_canonical(path):
+    assert dumps_model(load_project_record(path), path) == open(path, encoding='utf-8').read()
+
+
+@pytest.mark.parametrize('path', SEEDS)
+def test_seed_is_a_record_without_entries(path):
+    """A seed with a catalogue baseline is a valid project record without entries and findings."""
+    data = json.load(open(path, encoding='utf-8'))
+    rec = model.ProjectRecord.model_validate(data)
+    assert rec.ci == [] and rec.findings == []
+
+
 def test_schemas_up_to_date():
     for fn, txt in schemas.render().items():
         assert open(os.path.join(ROOT, 'schemas', fn), encoding='utf-8').read() == txt, f'{fn}: run python -m ctm.schemas'
@@ -310,7 +324,8 @@ def test_schemas_up_to_date():
 
 def test_files_valid_against_json_schema():
     jsonschema = pytest.importorskip('jsonschema')
-    files = [f for r in ROOTS for f in catalogue_files(r)] + [(p, model.ProjectSeed) for p in SEEDS]
+    files = [f for r in ROOTS for f in catalogue_files(r)] + [(p, model.ProjectSeed) for p in SEEDS] + \
+            [(p, model.ProjectRecord) for p in RECORDS]
     for path, cls in files:
         data = json.load(open(path, encoding='utf-8'))
         sch = json.load(open(os.path.normpath(os.path.join(os.path.dirname(path), data['$schema'])), encoding='utf-8'))
@@ -469,6 +484,41 @@ def test_seed_tag_validation():
     seed['tags']['AI.learning'] = 'sometimes'
     with pytest.raises(Exception, match='not allowed for tag AI.learning'):
         model.ProjectSeed.model_validate(seed)
+
+
+def _ev(rec, ev_id):
+    return next(e for e in rec['ev'] if e['ev_id'] == ev_id)
+
+
+def _finding(rec, fid):
+    return next(f for f in rec['findings'] if f['finding_id'] == fid)
+
+
+@pytest.mark.parametrize('mutate,msg', [
+    (lambda d: _ev(d, 'P26001-EV-001')['revisions'][0].pop('sha256'), 'kind FILE needs sha256'),
+    (lambda d: _ev(d, 'P26001-EV-001')['revisions'][1].update(revision='1.1'), 'duplicate revision labels'),
+    (lambda d: _ev(d, 'P26001-EV-002')['revisions'][0].update(size=10), 'file fields are for kind FILE only'),
+    (lambda d: _ev(d, 'P26001-EV-002').update(kind='URL'), 'register list EVKIND'),
+    (lambda d: _ev(d, 'P26001-EV-002').update(ev_id='P26001-EV-02'), 'ev_id'),
+    (lambda d: d['ev'].append(dict(d['ev'][0])), 'duplicate ev_id: P26001-EV-001'),
+    (lambda d: d['ci'].append(dict(d['ci'][0])), 'duplicate ci_id: P26001-SF-01/CR.FS.001'),
+    (lambda d: d['ci'][0].update(ci_id='CR.FS.001'), 'ci_id'),
+    (lambda d: d['ci'][0].update(verdict='Pass'), 'register list VERDICT'),
+    (lambda d: d['ci'][0].update(reviewer_signoff={'who': 'R. Reviewer'}), 'when'),
+    (lambda d: d['findings'].append(dict(d['findings'][0])), 'duplicate finding_id: P26001-F-001'),
+    (lambda d: _finding(d, 'P26001-F-001').update(finding_id='P26001-F-1'), 'finding_id'),
+    (lambda d: _finding(d, 'P26001-F-001').update(severity='SEVERE'), 'register list SEV'),
+    (lambda d: _finding(d, 'P26001-F-001').update(status='DONE'), 'register list FSTATUS'),
+    (lambda d: _finding(d, 'P26001-F-001').update(ci_ids=[]), 'ci_ids'),
+    (lambda d: _finding(d, 'P26001-F-003').pop('closed_date'), 'closed_date is set exactly when the status is CLOSED'),
+    (lambda d: _finding(d, 'P26001-F-001').update(closed_date='2026-11-30'), 'closed_date is set exactly when'),
+    (lambda d: d['prj'].pop('catalogue_baseline'), 'pins its catalogue baseline'),
+])
+def test_record_shape_errors_rejected(mutate, msg):
+    rec = json.load(open(RECORDS[0], encoding='utf-8'))
+    mutate(rec)
+    with pytest.raises(Exception, match=msg):
+        model.ProjectRecord.model_validate(rec)
 
 
 def test_vocab_keys_unique():

@@ -150,6 +150,7 @@ PROJECT_INPUT = {
     'EV': [
         Col('ev_id', 'Evidence ID', 16, actor='client', required=True, note='<P>-EV-<nnn> (fixed width)'),
         Col('title', 'Title', 40, actor='client'),
+        Col('kind', 'Kind', 10, 'EVKIND', actor='client', note='File / Link / Reference'),
         Col('client_doc_id', 'Client document ID', 18, actor='client'),
         Col('version', 'Version', 9, actor='client'),
         Col('date', 'Date', 11, actor='client'),

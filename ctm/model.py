@@ -11,7 +11,8 @@ Layout (spec § 8.3, see ctm/store.py):
     sources/<SD>/derived.json       SourceCatalogue  – SD record, per-provision judgements, source requirements + links
     sources/<ACT>/raw.json          AmendingAct      – amendments applied to a raw document of the pack at load time
     decisions.json                  DecisionsFile (optional)
-A project seed (projects/<P>.json) is a ProjectSeed.
+A project seed (projects/<P>.json) is a ProjectSeed; a project record (seed + check-item entries + findings) is a
+ProjectRecord.
 
 Conventions: enumerated fields hold register keys (ctm/vocab.py); empty optional text is ''; IDs follow spec § 6.1.
 Applicability rules and project tags use the rule vocabulary (TAG labels / value labels, spec § 4.6).
@@ -285,9 +286,26 @@ class AssessmentObject(Model):
     parent_object: str = ''
 
 
+EV_ID = r'^P\d{5}-EV-\d{3}$'
+FINDING_ID = r'^P\d{5}-F-\d{3}$'
+
+
+class EvidenceRevision(Model):
+    """One revision of an evidence item (ADR-0046). For kind FILE the file is stored under its SHA-256."""
+    revision: Text = Field(description='Revision label as the client names it, unique within the evidence item')
+    date: Optional[dt.date] = None
+    sha256: str = Field('', pattern=r'^([0-9a-f]{64})?$', description='FILE only')
+    media_type: str = Field('', description='FILE only')
+    size: Optional[int] = Field(None, ge=0, description='FILE only, in bytes')
+    file_name: str = Field('', description='FILE only: original file name')
+
+
 class EvidenceItem(Model):
-    ev_id: Text = Field(pattern=r'^P\d{5}-EV-\d{3}$')
+    """Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the
+    client's current version as entered in a seed; with revisions, the workbook shows the latest revision instead."""
+    ev_id: Text = Field(pattern=EV_ID)
     title: str = ''
+    kind: Optional[Vocab('EVKIND')] = None
     client_doc_id: str = ''
     version: str = ''
     date: Optional[dt.date] = None
@@ -295,6 +313,22 @@ class EvidenceItem(Model):
     owner: str = ''
     confidentiality: str = ''
     location: str = ''
+    revisions: list[EvidenceRevision] = Field([], description='Oldest first; citations name one of them')
+
+    @model_validator(mode='after')
+    def _revisions(self):
+        labels = [r.revision for r in self.revisions]
+        if len(set(labels)) != len(labels):
+            raise ValueError(f'{self.ev_id}: duplicate revision labels')
+        for r in self.revisions:
+            file_fields = {'sha256': r.sha256, 'media_type': r.media_type, 'size': r.size, 'file_name': r.file_name}
+            if self.kind == 'FILE':
+                missing = [k for k, v in file_fields.items() if v in ('', None)]
+                if missing:
+                    raise ValueError(f'{self.ev_id} revision {r.revision}: kind FILE needs {", ".join(missing)}')
+            elif any(v not in ('', None) for v in file_fields.values()):
+                raise ValueError(f'{self.ev_id} revision {r.revision}: file fields are for kind FILE only')
+        return self
 
 
 class ProjectSeed(FileModel):
@@ -317,6 +351,74 @@ class ProjectSeed(FileModel):
         return tags
 
 
+# ------------------------------------------------------------------------------------------------ project record
+class EvidenceCitation(Model):
+    """A citation of one revision of an evidence item (ADR-0046); rendered in the workbook as "<ev_id> <locator>"."""
+    ev_id: Text = Field(pattern=EV_ID)
+    revision: Text = Field(description='Revision current when the citation was made')
+    locator: str = Field('', description='Section, page or table, e.g. "§4"')
+    note: str = ''
+
+
+class ReviewerSignoff(Model):
+    """Present = the check item is signed off by the reviewer."""
+    who: Text
+    when: dt.date
+
+
+class CheckItemEntry(Model):
+    """The project's entries for one check item (spec § 4.8), keyed by ci_id. Empty applicability = the rule proposal;
+    a value is the assessor's decision and is kept on rebuild."""
+    ci_id: Text = Field(pattern=r'^[^/]+/CR\.')
+    applicability: Optional[Vocab('APPL')] = None
+    applicability_justification: str = ''
+    evidence_citations: list[EvidenceCitation] = []
+    client_statement: str = Field('', description='How the requirement is fulfilled, in the assessee\'s words')
+    assessor_remarks: str = Field('', description='Rationale for the verdict')
+    verdict: Optional[Vocab('VERDICT')] = None
+    finding_ids: list[Annotated[str, StringConstraints(pattern=FINDING_ID)]] = []
+    reviewer_remarks: str = ''
+    reviewer_signoff: Optional[ReviewerSignoff] = None
+
+
+class Finding(Model):
+    """A nonconformity or observation, linked to one or more check items, tracked to closure (spec § 4.12)."""
+    finding_id: Text = Field(pattern=FINDING_ID)
+    severity: Vocab('SEV')
+    ci_ids: list[Text] = Field(min_length=1)
+    nonconformity: Text = Field(description='What does not conform, against which acceptance criterion')
+    required_action: str = Field('', description='What has to be achieved to close it (assessor)')
+    proposed_remediation: str = Field('', description='By the assessee')
+    remediation_evidence: list[EvidenceCitation] = []
+    status: Vocab('FSTATUS') = 'OPEN'
+    closed_date: Optional[dt.date] = Field(None, description='Date the assessor verified the closure')
+
+    @model_validator(mode='after')
+    def _closure(self):
+        if (self.status == 'CLOSED') != (self.closed_date is not None):
+            raise ValueError(f'{self.finding_id}: closed_date is set exactly when the status is CLOSED')
+        return self
+
+
+class ProjectRecord(ProjectSeed):
+    """A project's complete record (ADR-0046): the seed plus the check-item entries and findings; the catalogue
+    baseline pinned in prj.catalogue_baseline. Exchange format of the assessment application; build_project.py --record
+    builds the project workbook from it. Cross-references are checked by ctm.record.check."""
+    ci: list[CheckItemEntry] = []
+    findings: list[Finding] = []
+
+    @model_validator(mode='after')
+    def _record(self):
+        if not self.prj.catalogue_baseline:
+            raise ValueError('prj.catalogue_baseline: a project record pins its catalogue baseline')
+        for what, ids in [('ev_id', [e.ev_id for e in self.ev]), ('ci_id', [c.ci_id for c in self.ci]),
+                          ('finding_id', [f.finding_id for f in self.findings])]:
+            dup = sorted({i for i in ids if ids.count(i) > 1})
+            if dup:
+                raise ValueError(f'duplicate {what}: {", ".join(dup)}')
+        return self
+
+
 FILE_MODELS = {
     'catalogue': CatalogueManifest,
     'pack': PackManifest,
@@ -326,4 +428,5 @@ FILE_MODELS = {
     'common_requirements': CommonRequirementsFile,
     'decisions': DecisionsFile,
     'project': ProjectSeed,
+    'project_record': ProjectRecord,
 }

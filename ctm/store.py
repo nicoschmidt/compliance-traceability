@@ -18,13 +18,13 @@ from typing import Optional
 from pydantic import BaseModel, ValidationError
 
 from . import vocab
-from .model import (AmendingAct, CatalogueManifest, CommonRequirementsFile, DecisionsFile, PackManifest, ProjectSeed,
-                    RawDocument, SourceCatalogue)
+from .model import (AmendingAct, CatalogueManifest, CommonRequirementsFile, DecisionsFile, PackManifest,
+                    ProjectRecord, ProjectSeed, RawDocument, SourceCatalogue)
 
 SCHEMA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'schemas')
 SCHEMA_FILE = {CatalogueManifest: 'catalogue', PackManifest: 'pack', RawDocument: 'raw', AmendingAct: 'amendments',
                SourceCatalogue: 'derived', CommonRequirementsFile: 'common_requirements', DecisionsFile: 'decisions',
-               ProjectSeed: 'project'}
+               ProjectSeed: 'project', ProjectRecord: 'project_record'}
 LOCAL_CONFIG = 'ctm.local.json'      # {"packs": ["<pack or directory of packs, relative to this file>", ...]}; not committed
 PACK_FILE = 'pack.json'              # marks a pack directory
 
@@ -195,6 +195,10 @@ def format_tree(root, packs=()):
 
 def load_project_seed(path):
     return read_model(path, ProjectSeed)
+
+
+def load_project_record(path):
+    return read_model(path, ProjectRecord)
 
 
 # ------------------------------------------------------------------------------------------------ amendments
@@ -388,11 +392,20 @@ def to_tables(cat: Catalogue, internal=False):
 
 
 def seed_inputs(seed: ProjectSeed):
-    """Project seed -> (prj, basis, tags, objects, ev) in workbook form (labels), for build_project.init_project."""
+    """Project seed or record -> (prj, basis, tags, objects, ev) in workbook form (labels), for build_project.py."""
     from .schema import PRJ_FIELD_KEYS
     h = seed.prj.model_dump()
     prj = {lab: (_d(h[k]) if k == 'start_date' else h[k]) for k, lab in PRJ_FIELD_KEYS}
     basis = [dict(sd_id=b.sd_id, edition=b.edition, use_case=_lab('USECASE', b.use_case), note=b.note) for b in seed.basis]
     objects = [dict(o.model_dump(), level=_lab('OBJLEVEL', o.level)) for o in seed.objects]
-    ev = [dict(e.model_dump(), date=_d(e.date), type=_lab('EVTYPE', e.type)) for e in seed.ev]
+    ev = [_ev_row(e) for e in seed.ev]
     return prj, basis, dict(seed.tags), objects, ev
+
+
+def _ev_row(e):
+    """EV sheet row; with revisions, version and date are those of the latest revision."""
+    row = dict(e.model_dump(exclude={'revisions'}), kind=_lab('EVKIND', e.kind), date=_d(e.date),
+               type=_lab('EVTYPE', e.type))
+    if e.revisions:
+        row.update(version=e.revisions[-1].revision, date=_d(e.revisions[-1].date))
+    return row

@@ -28,7 +28,8 @@ packs/<PACK>/                     one pack per source document; the same layout 
   sources/<ACT>/raw.json          amending act of the pack: replace / insert / delete operations applied to the pack's
                                   raw text at load time (MR: MR-COR, OMN-MR; AIA: OMN)
   decisions.json                  optional: decisions specific to this source
-projects/<P>.json                 project seeds (PRJ, BASIS, TAGS, OBJECTS, EV) for build_project.py --init
+projects/<P>.json                 project seeds (PRJ, BASIS, TAGS, OBJECTS, EV) for build_project.py --init; a project
+                                  record adds the check-item entries and findings (build_project.py --record)
 ctm.local.json                    local only (git-ignored): extra packs to load, see ctm.local.json.example
 schemas/*.schema.json             JSON Schemas generated from ctm/model.py (each file links its schema via "$schema")
 ```
@@ -79,12 +80,14 @@ python check_catalogue.py catalogue --public-only
 | `ctm/rollup.py` | Python reference implementation of the roll-up rules (used by the test) |
 | `check_catalogue.py` | Release check of a JSON catalogue (`--fmt` rewrites files in canonical form first) |
 | `make_catalogue.py` | Generate the catalogue workbook from a JSON catalogue |
-| `build_project.py` | Create project input sheets (`--init [--seed]`) / build check items and views |
+| `build_project.py` | Create project input sheets (`--init [--seed]`) / build check items and views / build the workbook from a project record (`--record`) |
+| `ctm/record.py` | Project record: evidence citations rendered as text, finding severity derived from open findings, record checks |
 | `ctm/project.py` | Project selection and applicability on catalogue tables (used by `build_project.py` and the web viewer) |
 | `backend/` | Web viewer API (FastAPI): `python -m backend CATALOGUE_DIR` |
 | `frontend/` | Web viewer UI (React + Vite) |
 | `tools/backbone_metrics.py` | Checkpoint metrics of a catalogue |
 | `tests/test_model.py` | Model, store, schema and checker tests (pytest) |
+| `tests/test_project.py`, `tests/test_record.py` | Project selection and workbooks, project record checks and the workbook built from it (pytest; synthetic `tests/fixtures/sample_record.json`) |
 | `tests/test_phase1.py` | End-to-end test of the workbooks (sample fixture in `tests/fixtures/`) |
 | `tests/fixtures/sample/` | Sample master list (`catalogue/`) with public packs (`packs/`); `extra_packs/DEMO` is a synthetic private pack |
 
@@ -100,6 +103,9 @@ python make_catalogue.py catalogue data/Catalogue_CAT-2026.1-draft.xlsx     # ge
 # project
 python build_project.py data/Catalogue_CAT-2026.1-draft.xlsx data/P26901.xlsx --init --seed ../compliance-traceability-private/projects/P26901.json
 python build_project.py data/Catalogue_CAT-2026.1-draft.xlsx data/P26901.xlsx   # generates CI + views; re-run after any input change
+
+# project record (e.g. exported from the assessment application): the workbook is built from it, not edited
+python build_project.py data/Catalogue_CAT-2026.1-draft.xlsx data/P26901.xlsx --record data/P26901.record.json
 ```
 
 Rebuilding keeps every entry in the CI sheet (matched by CI ID `<object>/<CR>`). It also keeps manual

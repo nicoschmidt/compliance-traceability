@@ -10,7 +10,8 @@ from openpyxl import Workbook, load_workbook                                    
 
 import build_project, make_catalogue                                                  # noqa: E402
 from ctm.common import read_table                                                     # noqa: E402
-from ctm.project import checklist_rows, register_from_vocab, select_project           # noqa: E402
+from ctm.project import (AUTO_PREFIX, checklist_rows, merge_entries, register_from_vocab,  # noqa: E402
+                         select_project)
 from ctm.register import read_register, write_register                                # noqa: E402
 from ctm.schema import CI_COLS, PROJECT_INPUT                                         # noqa: E402
 from ctm.model import ProjectRecord                                                   # noqa: E402
@@ -129,3 +130,54 @@ def test_record_with_errors_is_not_built(catalogue_xlsx, tmp_path):
 def test_seed_workbook_keeps_ci_based_findings_view(built):
     wb, _ = built
     assert wb['V_FINDINGS']['A1'].value == 'Findings register (Major / Minor / Observation)'
+
+
+# ---- merge_entries: the rules by which a rebuild keeps the project entries (spec § 8.4)
+
+def _ci(ci_id, rule='Applicable', just=''):
+    return dict(ci_id=ci_id, rule_applicability=rule, applicability=rule, applicability_justification=just,
+                assessor_remarks='', verdict='')
+
+
+def test_merge_keeps_a_manual_override_with_its_justification():
+    prev = [dict(_ci('O-1/CR.A.001', 'Applicable'), applicability='N/A – feature absent',
+                 applicability_justification='agreed in scoping')]
+    rows, orphaned = merge_entries([_ci('O-1/CR.A.001', 'Applicable')], prev)
+    assert (rows[0]['applicability'], rows[0]['applicability_justification'], orphaned) == \
+        ('N/A – feature absent', 'agreed in scoping', [])
+
+
+def test_merge_replaces_an_automatic_justification():
+    prev = [_ci('O-1/CR.A.001', 'N/A – feature absent', f'{AUTO_PREFIX}not met: AI.learning = static')]
+    rows, _ = merge_entries([_ci('O-1/CR.A.001', 'Applicable')], prev)
+    assert (rows[0]['applicability'], rows[0]['applicability_justification']) == ('Applicable', '')
+
+
+def test_merge_keeps_a_manual_justification_of_the_rule_proposal():
+    prev = [_ci('O-1/CR.A.001', 'Applicable', 'confirmed with the client')]
+    rows, _ = merge_entries([_ci('O-1/CR.A.001', 'Applicable', f'{AUTO_PREFIX}undetermined (AI.cat)')], prev)
+    assert rows[0]['applicability_justification'] == 'confirmed with the client'
+
+
+def test_merge_carries_only_the_named_fields():
+    prev = [dict(_ci('O-1/CR.A.001'), assessor_remarks='seen', verdict='Pass', title='old title')]
+    new = dict(_ci('O-1/CR.A.001'), title='new title')
+    rows, _ = merge_entries([new], prev, fields=['assessor_remarks'])
+    assert (rows[0]['assessor_remarks'], rows[0]['verdict'], rows[0]['title']) == ('seen', '', 'new title')
+
+
+def test_merge_returns_orphaned_entries_in_their_previous_order():
+    prev = [_ci('O-1/CR.A.003'), _ci('O-1/CR.A.001'), _ci('O-1/CR.A.002')]
+    rows, orphaned = merge_entries([_ci('O-1/CR.A.001'), _ci('O-1/CR.A.004')], prev)
+    assert [r['ci_id'] for r in rows] == ['O-1/CR.A.001', 'O-1/CR.A.004']
+    assert [e['ci_id'] for e in orphaned] == ['O-1/CR.A.003', 'O-1/CR.A.002']
+
+
+def test_merge_changes_none_of_its_arguments():
+    new = [_ci('O-1/CR.A.001', 'Applicable')]
+    prev = [dict(_ci('O-1/CR.A.001'), applicability='Not applicable', applicability_justification='x',
+                 assessor_remarks='seen'), _ci('O-1/CR.A.009')]
+    before = json.dumps([new, prev])
+    rows, orphaned = merge_entries(new, prev)
+    assert json.dumps([new, prev]) == before
+    assert rows[0] is not new[0] and orphaned[0] is not prev[1]

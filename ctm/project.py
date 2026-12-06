@@ -6,6 +6,7 @@ select_project(C, reg, basis, tags, objects) -> Selection
                                  register_from_vocab(); basis: [sd_id]; tags: {tag label: value label};
                                  objects: [dict(object_id, level=<label>, ...)]
 checklist_rows(sel, sd_id)       rows of the checklist view V_CL_<SD> in the clause order of the source
+merge_entries(ci_rows, previous) carry the project entries of a previous checklist over to a rebuilt one, by ci_id
 
 Used by build_project.py (workbook) and backend/ (web viewer); the roll-up of verdicts stays in the workbook formulas.
 """
@@ -13,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import rules
+from .schema import CI_EDITABLE
 from .vocab import DEFAULT
 
 AUTO_PREFIX = 'Rule '   # auto-generated applicability justifications start with this
@@ -239,3 +241,37 @@ def checklist_rows(sel, sd_id, ci_rows=None):
         for cr, c in items:
             rows.append((p, heading, r, cr, c))
     return rows
+
+
+def merge_entries(ci_rows, previous, fields=CI_EDITABLE):
+    """Carry the project entries of a previous checklist over to a rebuilt one (spec § 8.4): (rows, orphaned).
+
+    ci_rows: the check items of the new selection (Selection.ci_rows); previous: the previous entries, an iterable of
+    dicts with ci_id. Both in the same form, register labels or register keys. A row gets the fields in `fields` of the
+    previous entry with its ci_id, except applicability and its justification: a manual override (applicability set
+    and different from the previous rule_applicability) is kept with its justification; otherwise a justification
+    that is not automatic (AUTO_PREFIX) is kept. orphaned: the previous entries whose ci_id is no longer selected, in
+    their previous order. Returns new dicts; the arguments are not changed."""
+    prev_by_id = {}
+    for e in previous:
+        prev_by_id[e['ci_id']] = e
+    rows, used = [], set()
+    for row in ci_rows:
+        row = dict(row)
+        prev = prev_by_id.get(row['ci_id'])
+        if prev is not None:
+            used.add(row['ci_id'])
+            appl, just = prev.get('applicability'), prev.get('applicability_justification')
+            manual = appl not in ('', None) and appl != prev.get('rule_applicability')
+            for f in fields:
+                if f in ('applicability', 'applicability_justification'):
+                    continue
+                row[f] = prev.get(f, '')
+            if manual:
+                row['applicability'] = appl
+                row['applicability_justification'] = just
+            elif just and not str(just).startswith(AUTO_PREFIX):
+                row['applicability_justification'] = just
+        rows.append(row)
+    orphaned = [dict(e) for i, e in prev_by_id.items() if i not in used]
+    return rows, orphaned

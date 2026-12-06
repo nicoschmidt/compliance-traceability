@@ -25,7 +25,7 @@ from ctm.schema import (CATALOGUE, PROJECT_INPUT, PRJ_FIELDS, CI_COLS, CI_EDITAB
 from ctm.register import write_register, read_register, as_default_format, labels, label
 from ctm.common import (header, body_cell, add_list_validation, add_status_colours, read_table, col_letter,
                         combine_formula, counts_over, R, BODY, BOLD, CHK_FONT, F, WRAP)
-from ctm.project import AUTO_PREFIX, natkey, select_project, checklist_rows
+from ctm.project import checklist_rows, merge_entries, natkey, select_project
 from ctm.record import check as check_record, derived_severity, render_citations
 from ctm.store import CatalogueError, load_project_record, load_project_seed, seed_inputs
 
@@ -140,7 +140,6 @@ def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup,
     `findings` (rows of a project record), V_FINDINGS lists them; otherwise it lists the CIs with a severity."""
     reg = read_register(cat)
     C = {s: read_table(cat, s, cols) for s, cols in CATALOGUE.items()}
-    old_ci = dict(old_ci)
 
     role_attr = {e['label']: e['attr'] for e in reg['SPROLE']}
     sd_status = {r['sd_id']: r['lifecycle_status'] for r in C['SD']}
@@ -149,22 +148,7 @@ def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup,
     sp, sr, links, crs, children, corr, subst, guid = S.sp, S.sr, S.links, S.crs, S.children, S.corr, S.subst, S.guid
 
     # ---- merge with the previous CIs: keep project entries and manual applicability overrides
-    ci_rows = []
-    for row in S.ci_rows:
-        prev = old_ci.pop(row['ci_id'], None)
-        if prev:
-            manual = prev['applicability'] not in ('', None) and prev['applicability'] != prev['rule_applicability']
-            for f in CI_EDITABLE:
-                if f in ('applicability', 'applicability_justification'):
-                    continue
-                row[f] = prev.get(f, '')
-            if manual:
-                row['applicability'] = prev['applicability']
-                row['applicability_justification'] = prev['applicability_justification']
-            elif prev['applicability_justification'] and not str(prev['applicability_justification']).startswith(AUTO_PREFIX):
-                row['applicability_justification'] = prev['applicability_justification']
-        ci_rows.append(row)
-    orphaned = list(old_ci.values())
+    ci_rows, orphaned = merge_entries(S.ci_rows, old_ci.values(), CI_EDITABLE)
 
     # ---- workbook
     wb = Workbook(); wb.remove(wb.active)

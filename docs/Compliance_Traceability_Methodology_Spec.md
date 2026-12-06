@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Version** | 0.3.10 (project record: evidence revisions, evidence citations, findings) |
-| **Date** | 5 December 2026 |
+| **Version** | 0.4 (assessments in a multi-user application: roles, sign-off, release) |
+| **Date** | 6 December 2026 |
 | **Project** | Functional Safety & AI — assessment of AI systems under the Machinery Regulation (EU) 2023/1230 |
-| **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. |
+| **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. The project layer moves into the assessment application (§ 8.4); parts of phase 7 are brought forward (§ 12). |
 | **Predecessor** | `MR_AIA_Traceability_Step1.xlsx` (MR Annex III ↔ AI Act matrix, 8 Oct 2026) |
 
 ### Change log
@@ -25,6 +25,7 @@
 | 0.3.8 | 18 Oct 2026 | Master list and packs (§ 7, § 8.3, D0043): `catalogue/` is the public master list of **all** CRs (incl. the 24 former pack CRs, reworded, D0046) with the list of known packs; every source document is its own pack with the same format and loading for public and private packs (public: MR, AIA, MR-AIDA; private: TS22440-1, TR5469). CR overlays, pack-own CRs, `provenance`, dormant CRs and the implicit tag `basis.<SD>` removed. Source-specific applicability and guidance are attributes of the coverage link: `condition` (OR across the sources of the basis, nearest linked CR per source) and `guidance` (§ 4.5, § 5.4, D0044). Several full-refinement sets per CR (§ 4.5, D0045; closes D31). Unreached CRs are warned as orphans only when all known packs are loaded (§ 8.3). Standard terms and clause references may be used in CR text (§ 7). Pilot P26901 unchanged (302 CIs, 275 applicable, 12 substitutions, 4,384 statuses identical). |
 | 0.3.9 | 25 Oct 2026 | Decisions D1–D38 moved to architecture decision records (ADR-0003 to ADR-0040) in the private project repository `compliance-traceability-project`; § 10 keeps the mapping, so that references in the catalogue data and in this document stay resolvable. Checkpoint reports moved there from `docs/` (§ 7). Catalogue decisions (D0001 ff.) unchanged. |
 | 0.3.10 | 5 Dec 2026 | Project record (ADR-0046): one validated JSON document with the seed, the check-item entries and the findings, from which the project workbook can be built (§ 4.7, § 8.1). Check items cite evidence by item, revision and locator; the free-text `evidence_refs` is rendered in the workbook, no longer stored (§ 4.8). Evidence items have a kind (file, link, reference) and revisions (§ 4.9). Findings are entities with their own ID, the check items they affect, required action, proposed remediation and a status up to verified closure; a check item's finding severity is derived from its open findings, and a Fail needs an open Major or Minor finding (new § 4.12, § 5.5, § 6.1). New register lists `EVKIND`, `FSTATUS`. |
+| 0.4 | 6 Dec 2026 | Assessments in a multi-user application (ADR-0041, ADR-0045). The project layer moves from the project workbook into the assessment application; the catalogue stays the JSON store, and the project workbook becomes an export of the project record (§ 4.1, § 8.1, new § 8.4). `ctm/rollup.py` is the authoritative implementation of § 5.6; the workbook formulas are tested against it (§ 8.1, § 8.4). The threshold "more than one concurrent assessor" is reached for the project layer (§ 8.2). The *Filled by* column is enforced per role; the reviewer of a check item is not its assessor; a later change clears a sign-off; verdicts and findings reach the client only once the assessor has released them, per check item and per finding; assessor and reviewer remarks are internal (§ 4.8, § 4.12, § 5.5, § 11). In the application the client never sees text of licensed sources or the conditions and guidance of their coverage links (§ 7). The tool migration of the project layer and baseline handling are brought forward from phase 7; the method frozen after phase 3 becomes v1.0 (§ 12). ADR-0010 is superseded for the project layer (§ 10). |
 
 ---
 
@@ -116,7 +117,7 @@ erDiagram
 The model has three layers:
 - **Source layer:** source document, provision and source requirement. This is *what the texts say*.
 - **Catalogue layer:** common requirements and their links. This is *what we assess*. It is shared across all projects.
-- **Project layer:** project, assessment objects, check items and evidence. This is *one assessment*.
+- **Project layer:** project, assessment objects, check items and evidence. This is *one assessment*. It is kept in a project workbook (version 1) or in the assessment application (§ 8.4).
 
 ### 4.2 Source document (SD)
 
@@ -277,9 +278,14 @@ The project record holds: client, product, use case(s), selected SD editions, ca
 | `verdict` | assessor | **Pass · Fail · Info needed · Pending**. Only for Applicable items; empty otherwise. A Fail needs at least one open Major or Minor finding (§ 4.12). |
 | `finding_ids` | assessor | The findings raised on this item (§ 4.12) |
 | `finding_severity` | derived | The highest severity among the item's **open** findings: **Major · Minor** for nonconformities, **Observation** (improvement potential, no nonconformity, may be raised on a Pass) |
-| `reviewer_remarks`, `reviewer_signoff` | reviewer | Four-eyes principle on assessments; the sign-off records who and when |
+| `reviewer_remarks`, `reviewer_signoff` | reviewer | Four-eyes principle on assessments; the sign-off records who, when and the state it signed, and a later change clears it (below) |
 
 The entries are stored per check item, keyed by `ci_id`, in the project record (§ 4.7); enumerated fields hold register keys (§ 6.3). An entry without `applicability` takes the rule proposal.
+
+**Roles and release.** The *Filled by* column names the role that may change a field: *assessor*, *reviewer* or *client* (the assessee, who supplies the evidence). Roles are held per project, so one person may assess one project and review another. In the project workbook the roles are a colour convention; in the assessment application (§ 8.4) each role may change only its own fields, and nobody changes *system* or *derived* fields by hand.
+- **Four-eyes principle.** The reviewer who signs off a check item is not the person who assessed it. A sign-off records the state it signed; any later change to the item's entries, other than to the reviewer's own fields, clears it.
+- **Release.** The verdict of a check item and its findings reach the client only once the assessor has released them: the verdict per check item, each finding on its own (§ 4.12). A release records who and when; a later change reaches the client only when it is released again. A released *Info needed* returns the item to the client.
+- **Internal fields.** `assessor_remarks`, `reviewer_remarks` and the sign-off are internal: the client never sees them, in the application or in anything given to the client (§ 7).
 
 Partial verdicts are deliberately not allowed at CI level: an atomic item passes or fails. "Partial" exists only at roll-up level (§ 5.6).
 
@@ -327,6 +333,7 @@ A finding records one nonconformity or observation and tracks it to closure. One
 - A check item's `finding_severity` is the highest severity among its open findings (not *Closed*). A closed finding no longer counts; the verdict is changed by the assessor, not by the finding.
 - A check item with verdict Fail has at least one open Major or Minor finding. An Observation may be raised on a Pass; a Major or Minor finding on a Pass is flagged.
 - Severity and status are register lists, so that other scales can be added without a change of the data model.
+- The client sees a finding only once the assessor has released it (§ 4.8), and then fills in the proposed remediation and its evidence. A later change by the assessor reaches the client when it is released again.
 
 ---
 
@@ -385,11 +392,14 @@ For each SR:
 
 ### 5.5 Assessment execution
 
+Each step is taken by the role that owns its fields (§ 4.8).
+
 1. Issue the evidence request list, grouped by **expected work product** (not by CI).
 2. The client registers evidence (§ 4.9), cites it per check item and writes compliance statements.
-3. The assessor assesses using the CR's acceptance criterion and `assessor_guidance`, and records remarks and verdict, and raises findings with their required action (§ 4.12). *Info needed* goes back to the client.
-4. The reviewer signs off.
-5. Findings are tracked to closure: the client proposes a remediation with evidence, the assessor verifies and closes the finding and revises the verdict.
+3. The assessor assesses using the CR's acceptance criterion and `assessor_guidance`, records remarks and verdict, and raises findings with their required action (§ 4.12).
+4. The assessor releases verdicts and findings to the client, per check item and per finding. A released *Info needed* goes back to the client, who supplies what is missing (step 2).
+5. The reviewer signs off, never a check item they assessed themselves. A later change to a signed item clears its sign-off, so that it is reviewed again.
+6. Findings are tracked to closure: the client proposes a remediation with evidence; the assessor verifies and closes the finding, revises the verdict and releases the change.
 
 ### 5.6 Roll-up and reporting
 
@@ -504,7 +514,7 @@ Free text is limited to statements, guidance, rationale and remarks.
 | EU law (MR, AIA, Omnibus) | Verbatim | Verbatim | Verbatim |
 | Published or draft standards (ISO, IEC, CEN-CENELEC) | CRs: our own wording, may use the standard's terms (e.g. SIL, usage level, technology class) and clause references, but not its sentences, values or tables. SRs, link conditions and link guidance: only in the private pack | Verbatim in `sources/<SD>/raw.json` (internal JSON store, D0025); in a workbook only when generated with `make_catalogue.py --internal` | Clause reference + paraphrase |
 | Requirements we derived from informative sources | Full text (our work) | — | Full text |
-| Client evidence and project records | No | Project store only | That client only |
+| Client evidence and project records | No | Project store only: the private repository, or the data directory of an assessment-application instance, which lies outside every repository (§ 8.4) | That client only |
 
 Draft standards (CD, ENQ) are confidential committee documents. Their content is used only internally until publication.
 
@@ -515,10 +525,13 @@ Draft standards (CD, ENQ) are confidential committee documents. Their content is
 | Public (`compliance-traceability`) | Code, schemas, spec, test fixtures; the **master list** (`catalogue/`: all CRs, catalogue-wide decisions, the list of known packs); the **public packs** of EU law (`packs/MR`, `packs/AIA`, `packs/MR-AIDA`) | Public (MIT licence) |
 | Project (`compliance-traceability-project`) | Decisions (ADRs, formerly § 10), checkpoint reports, iterations and the project's working agreements | Private |
 | Private (`compliance-traceability-private`) | **Private packs** of licensed sources (`packs/TS22440-1`, `packs/TR5469`; later `packs/EN18228`): verbatim `raw.json`, `derived.json` (annotations, SRs, coverage links with conditions and guidance, correspondences), pack decisions; project records; generated workbooks that include pack content | Users covered by the licences |
+| Application (`compliance-traceability-app`) | The assessment application (§ 8.4): code only, no licensed text and no client data | Private for now (MIT licence) |
 
 Rules for the public part: all leaf requirements are public CRs (project-owner decision 18 Oct 2026, D0046); their text is our own and must not replicate the wording of a licensed source closely (checked by `test_public_text_not_verbatim` in the private repository: no run of 8 words shared with the raw text of a private pack). Terms defined in standards and clause references are allowed. SRs, link conditions and guidance of licensed sources stay in their pack; without the pack, the master list shows the requirements but not which source they give compliance against. The list of known packs (IDs and titles) is public. A workbook generated with private packs loaded is as confidential as the packs. Whether a licence permits sharing a pack with several users must be checked per licence; if not, each user can rebuild `raw.json` from an own copy with the onboarding scripts (open, § 10.2 D36).
 
 **Committee drafts.** The public CRs created from ISO/IEC CD TS 22440-1 (e.g. the test-method group CR.VV.003) reflect the structure of a confidential draft, although the wording is ours; publishing them is a project-owner decision (18 Oct 2026, D0046).
+
+**In the assessment application.** The client sees, per check item of their project, the CR's text and acceptance criterion, their own fields, and the verdicts and findings the assessor has released (§ 4.8). As in client deliverables, the client never sees text of licensed sources, nor the conditions or guidance of their coverage links; assessor and reviewer remarks stay internal. An instance with private packs loaded is as confidential as those packs, and its data directory as confidential as the client evidence it holds.
 
 ---
 
@@ -546,7 +559,7 @@ The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1
 | Workbook | Sheets | Edited by |
 |---|---|---|
 | **Catalogue** (generated from the JSON, read-only) | `README`, `REGISTER`, `SD`, `SP`, `SR`, `CR`, `LINK_SR_CR`, `CORR`, `DECISIONS`. Each sheet has grey `chk:` formula columns (references exist, link counts). | Nobody: change the JSON and regenerate |
-| **Project** (one per assessment) | Inputs: `PRJ`, `BASIS`, `TAGS`, `OBJECTS`, `EV`. Checklist: `CI` (colour-coded by actor). Views: `V_SUMMARY`, `V_FINDINGS`, `V_EXCLUSIONS`, `V_CL_<SD>` (checklist in a source's clause order), `V_SP`, `V_SR`, `V_LINK`, `V_CR`, `V_PRESUMPTION`. Baseline: `cat_*` sheets (read-only catalogue snapshot = pinned baseline) and `REGISTER` (copy). | Assessor, client, reviewer (input columns only) |
+| **Project** (one per assessment) | Inputs: `PRJ`, `BASIS`, `TAGS`, `OBJECTS`, `EV`. Checklist: `CI` (colour-coded by actor). Views: `V_SUMMARY`, `V_FINDINGS`, `V_EXCLUSIONS`, `V_CL_<SD>` (checklist in a source's clause order), `V_SP`, `V_SR`, `V_LINK`, `V_CR`, `V_PRESUMPTION`. Baseline: `cat_*` sheets (read-only catalogue snapshot = pinned baseline) and `REGISTER` (copy). | Version 1: assessor, client, reviewer (input columns only). With the assessment application: built from the project record as an export (§ 8.4), still usable on its own |
 
 **Scripts** (Python 3 + openpyxl + pydantic; toolkit `ctm/`):
 
@@ -560,7 +573,7 @@ The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1
 | `tests/test_model.py` | Data model and store on the public catalogue and the sample fixtures (`tests/fixtures/sample/` master list + public packs, `extra_packs/DEMO` synthetic private pack): checks clean, checkpoint metrics, amendments, canonical files, schemas up to date, workbook columns consistent with the model, seeded-error detection, pack loading and order, known-pack orphan logic, link conditions (OR, nearest link), refinement sets |
 | `tests/test_record.py`, `tests/test_project.py` | Project record: checks and derived severity on a synthetic sample record (`tests/fixtures/sample_record.json`); workbook built from the record; selection on the JSON store equal to the workbook |
 | `tests/test_full_catalogue.py` (private repository) | Public catalogue + private packs: checks clean, full metrics, link conditions, licensed text not exported, pilot build (302 CIs, 275 applicable) |
-| `tests/test_phase1.py` | End-to-end test: checker, rebuild preservation, recalculation without formula errors, Excel roll-up equal to an independent Python implementation, hand-written scenario expectations, label rename propagation |
+| `tests/test_phase1.py` | End-to-end test: checker, rebuild preservation, recalculation without formula errors, Excel roll-up equal to `ctm/rollup.py`, the authoritative implementation of § 5.6 (§ 8.4), hand-written scenario expectations, label rename propagation |
 
 **Roll-up formulas:**
 - Only Excel-2007 functions are used (COUNTIFS, INDEX/MATCH, IFERROR).
@@ -570,6 +583,8 @@ The SP ID is `<SD>:<ref>`. Enumerated fields store register **keys** (§ 6.3, V1
 ### 8.2 Migration path
 
 Move when either threshold is crossed: more than ~5 source documents or ~1,000 links, or more than one concurrent assessor. The model is tool-agnostic. It maps onto a relational database or a requirements-management tool, using a requirement type per entity and link types per § 4.5.
+
+**Project layer: threshold reached.** Several people work on one assessment in different roles (§ 4.8), so the project layer moves into the assessment application (§ 8.4, ADR-0041). The source and catalogue layers stay the JSON store of § 8.1 and § 8.3.
 
 ### 8.3 Master list and packs
 
@@ -594,6 +609,17 @@ Move when either threshold is crossed: more than ~5 source documents or ~1,000 l
 **Checks** (in addition to § 8.1): required packs loaded; loaded packs known to the master list (warning); correspondences only to provisions of the own or required packs; amending acts only on raw documents of the own pack; link conditions (syntax, tags, values; warning on non-counting links); refinement sets only on full refinements (warning); unreached CRs as above.
 
 **Tests.** The public tests run on the public catalogue and the sample fixtures; they never load configured packs. The full catalogue is tested in the private repository (`tests/test_full_catalogue.py`, which finds the public code via `CTM_PUBLIC` or the sibling directory).
+
+### 8.4 Assessment application
+
+Assessments are carried out in a multi-user web application, the **assessment application** (repository `compliance-traceability-app`, § 7; ADR-0041, ADR-0045).
+
+- **Project layer.** Projects, assessment objects, check items, the evidence register with its files, and the findings (§§ 4.7–4.9, § 4.12) are kept by the application, in a data directory outside every repository (§ 7).
+- **Catalogue.** The source and catalogue layers stay the JSON store (§ 8.1). The application loads the master list and the packs as every tool does (§ 8.3) and does not edit them.
+- **One implementation of the method's logic.** Selection, applicability and check-item generation come from `ctm/project.py`, the roll-up from `ctm/rollup.py`. `ctm/rollup.py` is the authoritative implementation of § 5.6; the formulas of the project workbook stay and are tested against it (`tests/test_phase1.py`).
+- **Exchange format and export.** The project record (§ 4.7) is the application's exchange format. A project is exported as a record, and the project workbook is built from it (`build_project.py --record`, § 8.1), so a project never depends on the application alone.
+- **Baseline.** Every project is pinned to the catalogue baseline it is assessed against. A new baseline reaches a project only by explicit migration (§ 5.7): the entries are kept by check-item ID, and the entries of check items that no longer exist are kept as orphaned for review, as `build_project.py` keeps them in `CI_ORPHANED`.
+- **Users, roles and visibility.** Everyone signs in. Each role changes only its own fields; sign-off and release follow § 4.8, and what the client sees follows § 7. Every change to project data is recorded with who made it and when.
 
 ---
 
@@ -636,7 +662,7 @@ Method and project-owner decisions are recorded as architecture decision records
 | D5 | Fundamental-rights requirements | ADR-0007 |
 | D6 | Integrity-level mapping PL ↔ SIL ↔ systematic capability of the AI part | ADR-0008 |
 | D7 | Draft standards in client reports | ADR-0009 |
-| D8 | Tool for v1 | ADR-0010 |
+| D8 | Tool for v1 | ADR-0010; superseded for the project layer by ADR-0041 (§ 8.4) |
 | D9 | `MR-AIDA` (anticipated delegated act) | ADR-0011 |
 | D10 | Reporting of out-of-boundary physical provisions | ADR-0012 |
 | D11 | Machine-type chapters 2, 4, 5, 6 of MR Annex III | ADR-0013 |
@@ -693,6 +719,8 @@ Method and project-owner decisions are recorded as architecture decision records
 | Master list | The public list of all common requirements (`catalogue/`), with the list of known packs |
 | Pack | One source document with its raw text, annotations, SRs and coverage links to the master list; public or private, same format |
 | Link condition | Applicability rule on a coverage link that applies only because of that source (e.g. a standard's rating table) |
+| Release | The assessor's step that lets the client see a check item's verdict or a finding; recorded with who and when, and repeated after a change |
+| Sign-off | The reviewer's acceptance of a check item under the four-eyes principle; cleared by a later change to the item |
 
 ---
 
@@ -703,12 +731,14 @@ Method and project-owner decisions are recorded as architecture decision records
 | **0 – Done** | Step-1 MR ↔ AIA matrix; methodology spec | — | Spec v0.2 accepted |
 | **1 – Workbook skeleton** | Catalogue template, project builder, checker, roll-up views, sample test (§ 8.1) | Needed by everything that follows | End-to-end test passes *(done 9 Oct 2026)* |
 | **2 – Pilot catalogue** | Camera-based person detection (`AI.cat = B15`), sources onboarded **one at a time** (see below); one sample assessment project | Calibrates granularity, link types and roll-up on real content while rework is cheap; produces the core of the AI-specific catalogue | All pilot success criteria (§ 9) met |
-| **3 – Pilot review → spec v0.4** | Review of granularity and usability; method and template corrections; **combined checklist view** (D30): legal CR + partial refinements and multi-source SRs reviewed in one step | Freeze the method before scaling | Method frozen |
+| **3 – Pilot review → spec v1.0** | Review of granularity and usability; method and template corrections; **combined checklist view** (D30): legal CR + partial refinements and multi-source SRs reviewed in one step | Freeze the method before scaling | Method frozen |
 | **4 – Applicability (orig. Step 2)** | Final `AI.cat` list and tag vocabulary; classification questionnaire / decision tree (MR Annex I, AIA Art 6(1a)/(1b), usage level / technology class, TR 5469); rules for every CR | Rules attach to CRs, which must exist first | Every CR has a rule; questionnaire tested on 3 product types |
 | **5 – Full catalogue** | Self-evolving categories A5/A6 (CHG domain, MR 1.2.1 ¶3), NSF/NSF-SE, remaining MR Annex III (PHYS), partly completed machinery (MR Arts 8 ¶2, 11, 22, Annex IV Part B, Annex V Part B, Annex XI; needs a product-type tag), ORG-level QMS/PMM/INC in full | Extension of the frozen method | Checker clean; MR Annex III fully listed (A10) |
 | **6 – AI standards backlog (orig. Step 3)** | Further AI standards, one at a time, in priority order (below) | Demand- and licence-driven | Per source: checkpoint passed |
-| **7 – Productisation** | Conformity-report template incl. exclusions; client checklist export; evidence request lists; baseline handling; tool-migration review (§ 8.2) | Once content is stable | First real project run |
+| **7 – Productisation** | Conformity-report template incl. exclusions; client checklist export; evidence request lists. Baseline handling and the tool migration of the project layer are brought forward (below) | Once content is stable | First real project run |
 | **Ongoing – watch list** | MR applies 20 Jan 2027 · MR delegated act (apply by 2 Aug 2028) replaces `MR-AIDA` · TS 22440 and JTC 21 draft stages · OJ citations of hENs | — | — |
+
+**Brought forward from phase 7** (ADR-0041). The tool migration of the project layer (§ 8.2, § 8.4) and baseline handling per project come before phase 3, so assessments are done in the application before the method is frozen. For projects this means: each project stays pinned to its catalogue baseline; when the pilot review changes the catalogue (granularity, the combined checklist view), the change is released as a new baseline and reaches a project only by explicit migration, with the entries kept by check-item ID and those of removed check items kept as orphaned for review (§ 5.7, § 8.4). The rest of phase 7 stays where it is.
 
 **Phase 2 onboarding sequence** (one source at a time, checkpoint after each):
 

@@ -1,11 +1,12 @@
 # Compliance Traceability Toolkit
 
-Implements spec v0.3.9, §§ 8.1 and 8.3. Requires Python 3.9+, `openpyxl` and `pydantic` 2 (`pip install -e ".[dev]"`).
+Implements spec v0.4, §§ 8.1 and 8.3. Requires Python 3.9+, `openpyxl` and `pydantic` 2 (`pip install -e ".[dev]"`).
 The end-to-end test needs LibreOffice to recalculate the formulas.
 
 The catalogue is stored as JSON, which is the single source of truth. The data model in `ctm/model.py` defines
-every file. The catalogue workbook is generated from the JSON and is read-only. Project workbooks are where assessors,
-clients and reviewers work.
+every file. The catalogue workbook is generated from the JSON and is read-only. In version 1, project workbooks are where
+assessors, clients and reviewers work; with the assessment application (spec § 8.4), the project workbook is an
+export of the project record.
 
 **Master list and packs (spec § 8.3).** `catalogue/` is the public **master list**: every common requirement (CR),
 the catalogue-wide decisions and the list of known packs. Each source document is a **pack** with the same format,
@@ -77,7 +78,7 @@ python check_catalogue.py catalogue --public-only
 | `ctm/schema.py` | Workbook layout (sheets, columns, widths, actors) |
 | `ctm/register.py` | Writes / reads the REGISTER sheet and its defined names |
 | `ctm/rules.py` | Applicability rule parser / evaluator |
-| `ctm/rollup.py` | Python reference implementation of the roll-up rules (used by the test) |
+| `ctm/rollup.py` | The roll-up rules (spec § 5.6), authoritative: used by the assessment application; the workbook formulas are tested against it |
 | `check_catalogue.py` | Release check of a JSON catalogue (`--fmt` rewrites files in canonical form first) |
 | `make_catalogue.py` | Generate the catalogue workbook from a JSON catalogue |
 | `build_project.py` | Create project input sheets (`--init [--seed]`) / build check items and views / build the workbook from a project record (`--record`) |

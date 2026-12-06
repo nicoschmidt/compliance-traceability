@@ -1,6 +1,7 @@
-"""Reference implementation of the roll-up rules (spec § 5.6) in plain Python.
+"""The roll-up rules (spec § 5.6) in plain Python: the authoritative implementation (spec § 8.4).
 
-Used by the test suite to verify the Excel formulas independently. Works on register LABELS.
+The assessment application computes the roll-up with it, and the test suite checks the Excel formulas of the
+project workbook against it. Works on register LABELS.
 """
 ORDER = ['FAIL', 'GAP', 'NOTASS', 'OPEN', 'PASS', 'NA']   # precedence; NOTINST / NOREQ are not counted
 

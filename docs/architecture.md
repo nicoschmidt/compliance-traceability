@@ -31,8 +31,10 @@ numbers are given for those who can follow them.
   to the method. `build_project.py --record` builds the project workbook
   from it (ADR-0046).
 - **The method's logic.** `ctm/project.py` (selection, applicability,
-  check-item generation) and `ctm/rollup.py` (the roll-up) are the logic of
-  the workbooks and of the assessment application alike. `ctm/rollup.py` is
+  check-item generation, and the merge that keeps a project's entries by
+  check-item ID when its checklist is rebuilt) and `ctm/rollup.py` (the
+  roll-up) are the logic of the workbooks and of the assessment application
+  alike. `ctm/rollup.py` is
   the authoritative implementation of the roll-up (spec § 5.6); the formulas
   of the project workbook are tested against it (ADR-0041).
 - **The web viewer.** `backend/` (FastAPI) and `frontend/` (React, Vite)

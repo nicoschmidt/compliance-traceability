@@ -83,7 +83,7 @@ python check_catalogue.py catalogue --public-only
 | `make_catalogue.py` | Generate the catalogue workbook from a JSON catalogue |
 | `build_project.py` | Create project input sheets (`--init [--seed]`) / build check items and views / build the workbook from a project record (`--record`) |
 | `ctm/record.py` | Project record: evidence citations rendered as text, finding severity derived from open findings, record checks |
-| `ctm/project.py` | Project selection and applicability on catalogue tables (used by `build_project.py` and the web viewer) |
+| `ctm/project.py` | Project selection and applicability on catalogue tables, and the merge of project entries on a rebuild (used by `build_project.py`, the web viewer and the assessment application) |
 | `backend/` | Web viewer API (FastAPI): `python -m backend CATALOGUE_DIR` |
 | `frontend/` | Web viewer UI (React + Vite) |
 | `tools/backbone_metrics.py` | Checkpoint metrics of a catalogue |

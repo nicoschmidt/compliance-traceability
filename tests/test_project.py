@@ -181,3 +181,39 @@ def test_merge_changes_none_of_its_arguments():
     rows, orphaned = merge_entries(new, prev)
     assert json.dumps([new, prev]) == before
     assert rows[0] is not new[0] and orphaned[0] is not prev[1]
+
+
+# ------------------------------------------------------------------------------------------------ packaging
+def _root_imports(name):
+    """The modules of the repository root that the script `name` imports."""
+    import ast
+    with open(os.path.join(ROOT, name + '.py'), encoding='utf-8') as f:
+        tree = ast.parse(f.read())
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names = [node.module]
+        else:
+            continue
+        found |= {n.split('.')[0] for n in names if os.path.isfile(os.path.join(ROOT, n.split('.')[0] + '.py'))}
+    return found
+
+
+def test_the_package_installs_every_script_the_installed_scripts_need():
+    """build_project and make_catalogue are installed as modules (py-modules in pyproject.toml), and so is every script
+    of the repository root they import, directly or through each other, so that they can be imported from an installed
+    package and not only from a checkout."""
+    tomllib = pytest.importorskip('tomllib')                 # Python 3.11+; CI runs 3.12
+    with open(os.path.join(ROOT, 'pyproject.toml'), 'rb') as f:
+        installed = set(tomllib.load(f)['tool']['setuptools'].get('py-modules', []))
+    assert {'build_project', 'make_catalogue'} <= installed
+    needed, todo = set(), sorted(installed)
+    while todo:
+        name = todo.pop()
+        if name not in needed:
+            needed.add(name)
+            todo += sorted(_root_imports(name))
+    assert 'check_catalogue' in needed                       # make_catalogue imports it: the check sees imports
+    assert needed <= installed

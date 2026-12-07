@@ -15,6 +15,10 @@ web = ["fastapi>=0.110", "uvicorn>=0.29"]
 
 [tool.setuptools]
 packages = ["ctm", "backend"]
+# The scripts are installed as modules too, so that a program that pins this repository imports them at the same
+# commit as ctm: the assessment application builds a catalogue workbook with make_catalogue and the project workbook
+# with build_project. make_catalogue imports check_catalogue; tests/test_project.py checks that the list is complete.
+py-modules = ["build_project", "make_catalogue", "check_catalogue"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "backend/tests"]

@@ -3,6 +3,10 @@
 Implements spec v0.4, §§ 8.1 and 8.3. Requires Python 3.9+, `openpyxl` and `pydantic` 2 (`pip install -e ".[dev]"`).
 The end-to-end test needs LibreOffice to recalculate the formulas.
 
+Installed with pip (not only from a checkout), the package provides `ctm` and the scripts `build_project`,
+`make_catalogue` and `check_catalogue` as modules: a program that pins a commit of this repository, such as the
+assessment application, imports them at that commit, e.g. `build_project.build_from_record`.
+
 The catalogue is stored as JSON, which is the single source of truth. The data model in `ctm/model.py` defines
 every file. The catalogue workbook is generated from the JSON and is read-only. In version 1, project workbooks are where
 assessors, clients and reviewers work; with the assessment application (spec § 8.4), the project workbook is an

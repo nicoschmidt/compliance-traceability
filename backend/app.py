@@ -1,6 +1,6 @@
 """Web viewer API: serves the consolidated catalogue and evaluates project seeds with ctm.project (local use only).
 
-create_app(root, packs=None, defaults=True, internal=False, projects=(), static_dir=None) -> FastAPI
+create_app(root, packs=None, defaults=True, internal=False, projects=(), static_dir=None, only=None) -> FastAPI
 
 GET  /api/catalogue              {meta, vocab, tables}: the catalogue tables of store.to_tables() (register labels)
 POST /api/reload                 reload the JSON store (after editing the catalogue or packs)
@@ -28,14 +28,14 @@ from ctm.store import CatalogueError, load_catalogue, seed_inputs, to_tables
 
 
 class _State:
-    def __init__(self, root, packs, defaults, internal, projects):
-        self.root, self.packs, self.defaults, self.internal = root, packs, defaults, internal
+    def __init__(self, root, packs, defaults, internal, projects, only=None):
+        self.root, self.packs, self.defaults, self.internal, self.only = root, packs, defaults, internal, only
         self.projects = [p for p in projects if p]
         self.reg = register_from_vocab()
         self.load()
 
     def load(self):
-        cat = load_catalogue(self.root, self.packs, self.defaults)
+        cat = load_catalogue(self.root, self.packs, self.defaults, self.only)
         t = to_tables(cat, internal=self.internal)
         for r in t['SP']:                           # extras the workbook does not carry
             p = cat.sps[r['sp_id']]
@@ -114,8 +114,8 @@ def _evaluate(state, basis, tags, objects):
     return S, crs
 
 
-def create_app(root, packs=None, defaults=True, internal=False, projects=(), static_dir=None):
-    state = _State(root, packs, defaults, internal, projects)
+def create_app(root, packs=None, defaults=True, internal=False, projects=(), static_dir=None, only=None):
+    state = _State(root, packs, defaults, internal, projects, only)
     app = FastAPI(title='Compliance Traceability viewer', docs_url='/api/docs', openapi_url='/api/openapi.json')
     app.state.ctm = state
 

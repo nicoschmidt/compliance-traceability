@@ -1,11 +1,13 @@
 """Catalogue store: load / validate / save the JSON files of ctm/model.py and export them as workbook tables.
 
-load_catalogue(root, packs=None, defaults=True) -> Catalogue
+load_catalogue(root, packs=None, defaults=True, only=None) -> Catalogue
                                  master list at root + packs (spec § 8.3), validated, amendments applied,
                                  raw provisions joined with their annotations
-resolve_packs(root, packs=None, defaults=True)
+resolve_packs(root, packs=None, defaults=True, only=None)
                                  pack directories: public packs of the master list (defaults) + extra packs from the
-                                 explicit list > env CTM_PACKS > ctm.local.json next to root
+                                 explicit list > env CTM_PACKS > ctm.local.json next to root; `only` (pack IDs) keeps
+                                 the named packs and the packs they require
+select_packs(dirs, only)         (kept dirs, pack IDs added because a named pack requires them)
 write_model(model, path)         canonical JSON (2-space indent, UTF-8, model field order, defaults omitted)
 format_tree(root, packs=())      rewrite every JSON file of the master list (and the given packs) in canonical form
 to_tables(cat)                   {sheet: [row dict]} with register labels, as written into the catalogue workbook
@@ -154,11 +156,35 @@ def default_packs(root):
     return [os.path.normpath(os.path.join(os.path.abspath(root), k.path)) for k in man.known_packs if k.path]
 
 
-def resolve_packs(root, packs=None, defaults=True):
+def select_packs(dirs, only):
+    """Keep the packs among dirs whose pack ID is in `only`, plus the packs they require (pack.json `requires`,
+    transitively, as far as they are among dirs). Returns (kept dirs in the order of dirs, pack IDs added because a
+    named pack requires them). A directory that is not a pack is kept, so that loading reports it. Raises
+    CatalogueError if a named pack is not among dirs."""
+    ids = {}
+    for d in dirs:
+        if is_pack(d):
+            ids.setdefault(read_model(os.path.join(d, PACK_FILE), PackManifest).pack_id, d)
+    only = list(dict.fromkeys(only))
+    unknown = [p for p in only if p not in ids]
+    if unknown:
+        raise CatalogueError(f'pack {", ".join(unknown)} not found; found: {", ".join(ids) or "none"}')
+    keep, stack = set(only), list(only)
+    while stack:
+        for q in read_model(os.path.join(ids[stack.pop()], PACK_FILE), PackManifest).requires:
+            if q in ids and q not in keep:
+                keep.add(q); stack.append(q)
+    added = [p for p in ids if p in keep and p not in only]
+    kept = [d for d in dirs if not is_pack(d) or read_model(os.path.join(d, PACK_FILE), PackManifest).pack_id in keep]
+    return kept, added
+
+
+def resolve_packs(root, packs=None, defaults=True, only=None):
     """Pack directories loaded with the master list at root (spec § 8.3): the public packs named in its catalogue.json
     (unless defaults=False), then the extra packs, in this order of precedence: the explicit list (packs=[] means none)
     > environment variable CTM_PACKS (os.pathsep-separated) > ctm.local.json in the directory above root (the
-    repository root), paths relative to that file. A path may be one pack or a directory of packs."""
+    repository root), paths relative to that file. A path may be one pack or a directory of packs.
+    only (pack IDs, or None for all): keep only these packs and the packs they require (select_packs)."""
     if packs is not None:
         extra = [os.path.abspath(p) for p in packs]
     elif os.environ.get('CTM_PACKS') is not None:
@@ -174,7 +200,7 @@ def resolve_packs(root, packs=None, defaults=True):
     for d in (default_packs(root) if defaults else []) + [x for p in extra for x in pack_dirs(p)]:
         if d not in out:
             out.append(d)
-    return out
+    return out if only is None else select_packs(out, only)[0]
 
 
 def format_tree(root, packs=()):
@@ -243,8 +269,8 @@ def apply_amendments(doc: RawDocument, act: AmendingAct, errors):
 
 
 # ------------------------------------------------------------------------------------------------ load
-def load_catalogue(root, packs=None, defaults=True) -> Catalogue:
-    """Master list at root plus the packs resolved by resolve_packs(root, packs, defaults). Packs are loaded in the
+def load_catalogue(root, packs=None, defaults=True, only=None) -> Catalogue:
+    """Master list at root plus the packs resolved by resolve_packs(root, packs, defaults, only). Packs are loaded in the
     order of the known packs of the master list, unknown packs after them. Packs add sources, amending acts (applied
     to raw documents of the same pack) and decisions; nothing is overwritten (duplicate IDs are load errors).
     Cross-pack references are checked by ctm.checks (spec § 8.3)."""
@@ -255,7 +281,7 @@ def load_catalogue(root, packs=None, defaults=True) -> Catalogue:
     man_master = read_model(os.path.join(root, 'catalogue.json'), CatalogueManifest)
     known = [k.pack_id for k in man_master.known_packs]
     found = []
-    for d in resolve_packs(root, packs, defaults):
+    for d in resolve_packs(root, packs, defaults, only):
         if not is_pack(d):
             errors.append(f'PACK {d}: no {PACK_FILE} (not a pack)'); continue
         found.append((d, read_model(os.path.join(d, PACK_FILE), PackManifest)))

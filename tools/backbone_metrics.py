@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Checkpoint metrics of a catalogue (§§ 1–2 of the checkpoint report P2-1, in the project repository).
 
-usage: python tools/backbone_metrics.py CATALOGUE_DIR [--json OUT.json] [--pack DIR ...] [--public-only | --no-packs]
+usage: python tools/backbone_metrics.py CATALOGUE_DIR [--json OUT.json] [--pack DIR ...] [--public-only] [--no-packs | --only ID[,ID...]]
 """
 import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ctm import vocab                       # noqa: E402
 from ctm.store import load_catalogue        # noqa: E402
-from check_catalogue import add_pack_options, pack_args   # noqa: E402
+from check_catalogue import add_pack_options, pack_args, pack_only   # noqa: E402
 
 STRUCTURAL = {'UMBRELLA', 'LEADIN', 'DEF', 'SCOPE', 'INFO', 'CATNA'}
 
@@ -66,7 +66,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('catalogue'); ap.add_argument('--json')
     add_pack_options(ap)
     a = ap.parse_args()
-    m = metrics(load_catalogue(a.catalogue, *pack_args(a)))
+    m = metrics(load_catalogue(a.catalogue, *pack_args(a), only=pack_only(a, a.catalogue)))
     txt = json.dumps(m, indent=1, ensure_ascii=False)
     print(txt)
     if a.json:

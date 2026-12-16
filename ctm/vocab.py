@@ -3,9 +3,6 @@
 Each list holds (key, label, colour, attribute, description) entries. Data files store **keys**; labels are display
 text written into the REGISTER sheet of generated workbooks. Exception: applicability rules and project tag values use
 the rule vocabulary (TAG labels and value labels), as defined in spec § 4.6.
-
-Tables, workbooks and catalogue snapshots carry labels, so a label that changes is kept in FORMER_LABELS: key_of
-still reads it, and what was written before the change keeps loading.
 """
 from typing import Annotated
 
@@ -203,12 +200,6 @@ class VocabRef:
         return f'VocabRef({self.lst!r})'
 
 
-# Labels an entry had before, {list: {key: (former label, ...)}}: read back as the key (key_of), never written.
-FORMER_LABELS = {
-    'OBJLEVEL': {k: (k,) for k in ('ORG', 'PRD', 'SF', 'AIF', 'TE', 'DEV')},     # until #23 the label was the key
-}
-
-
 def keys(lst):
     return [e[0] for e in DEFAULT[lst]]
 
@@ -225,13 +216,9 @@ def label_of(lst, key):
 
 
 def key_of(lst, label):
-    """The key of a label of register list `lst`: its current label or a former one (FORMER_LABELS)."""
     for e in DEFAULT[lst]:
         if e[1] == label:
             return e[0]
-    for k, former in FORMER_LABELS.get(lst, {}).items():
-        if label in former:
-            return k
     raise KeyError((lst, label))
 
 

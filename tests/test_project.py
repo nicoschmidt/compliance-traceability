@@ -11,14 +11,13 @@ from openpyxl import Workbook, load_workbook                                    
 import build_project, make_catalogue                                                  # noqa: E402
 from ctm.common import read_table                                                     # noqa: E402
 from ctm.project import (AUTO_PREFIX, checklist_rows, cr_sources, merge_entries, natkey,  # noqa: E402
-                         register_from_vocab, select_crs, select_project)
+                         key_from, register_from_vocab, select_crs, select_project)
 from ctm.register import read_register, write_register                                # noqa: E402
 from ctm.schema import CI_COLS, PROJECT_INPUT                                         # noqa: E402
 from ctm import vocab                                                                  # noqa: E402
 from ctm.model import ProjectRecord                                                   # noqa: E402
 from ctm.store import (CatalogueError, load_catalogue, load_project_record, load_project_seed,  # noqa: E402
                        seed_inputs, to_tables)
-from ctm.vocab import FORMER_LABELS                                                   # noqa: E402
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures')
 SAMPLE = os.path.join(FIX, 'sample', 'catalogue')
@@ -312,8 +311,8 @@ NEW_LEVELS = {'ORG': 'Organisation', 'PRD': 'Product', 'SF': 'Safety function', 
 
 
 def _former(label):
-    """The label an OBJLEVEL entry had before #23, for a current label."""
-    return FORMER_LABELS['OBJLEVEL'][vocab.key_of('OBJLEVEL', label)][0]
+    """The label an OBJLEVEL entry had before #23: its key."""
+    return vocab.key_of('OBJLEVEL', label)
 
 
 def _relabel_column(ws, header, change):
@@ -326,19 +325,18 @@ def _relabel_column(ws, header, change):
 
 def test_object_levels_read_as_short_words():
     assert {k: vocab.label_of('OBJLEVEL', k) for k in vocab.keys('OBJLEVEL')} == NEW_LEVELS
-    for k, former in FORMER_LABELS['OBJLEVEL'].items():
-        assert former == (k,) and vocab.key_of('OBJLEVEL', k) == k      # the former label was the key
-        assert vocab.key_of('OBJLEVEL', NEW_LEVELS[k]) == k
 
 
-def test_no_former_label_is_the_current_label_of_another_entry():
-    """Otherwise key_of would read a label written today as the key of a different entry."""
-    for lst, former in FORMER_LABELS.items():
-        current = {e[1]: e[0] for e in vocab.DEFAULT[lst]}
-        for k, labels in former.items():
-            assert k in vocab.keys(lst), (lst, k)
-            for lab in labels:
-                assert current.get(lab, k) == k, (lst, k, lab)
+def test_no_label_is_the_key_of_another_entry():
+    """key_from reads a value as label or key; a label that is another entry's key would make that ambiguous."""
+    for lst, entries in vocab.DEFAULT.items():
+        keys = {e[0] for e in entries}
+        for key, label, *_ in entries:
+            assert label == key or label not in keys, (lst, key, label)
+    reg = register_from_vocab()
+    for key, label in NEW_LEVELS.items():
+        assert key_from(reg, 'OBJLEVEL', key) == key_from(reg, 'OBJLEVEL', label) == key
+    assert key_from(reg, 'OBJLEVEL', 'no such level') is None
 
 
 def test_select_project_matches_object_levels_given_with_the_former_labels():

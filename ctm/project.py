@@ -5,8 +5,9 @@ select_project(C, reg, basis, tags, objects) -> Selection
                                  reg: {list: [entry dict]} as register.read_register() returns it, or
                                  register_from_vocab(); basis: [sd_id]; tags: {tag label: value label};
                                  objects: [dict(object_id, level=<label>, ...)]
-                                 Object levels are matched by key, so labels written before a label change
-                                 (vocab.FORMER_LABELS) still select; the CI rows carry the label of reg.
+                                 Object levels are matched by key and may be given as label or key (tables
+                                 and workbooks written while the labels were the keys); the CI rows carry the
+                                 label of reg.
 select_crs(C, reg, basis)        IDs of the CRs a basis selects (the CRs of select_project, without a project)
 cr_sources(C, reg)               {cr_id: dict(needed, direct, conditional)}: the sources that need each CR
 checklist_rows(sel, sd_id)       rows of the checklist view V_CL_<SD> in the clause order of the source
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 
 from . import rules
 from .schema import CI_EDITABLE
-from .vocab import DEFAULT, key_of
+from .vocab import DEFAULT
 
 AUTO_PREFIX = 'Rule '   # auto-generated applicability justifications start with this
 
@@ -56,15 +57,16 @@ def _label(reg, lst, key):
 
 
 def key_from(reg, lst, value):
-    """The key of `value` in register list `lst`: a label of reg (a workbook's REGISTER, or the vocabulary), or a
-    current or former label of the vocabulary (vocab.key_of). None if it is neither."""
+    """The key of `value` in register list `lst`, given as the key itself, as a label of reg (a workbook's REGISTER,
+    possibly older than the code) or as a label of ctm.vocab (what seed_inputs and to_tables write); None if it is
+    none of these. No label of a list is another entry's key, so a value never names two entries."""
+    for k, lab, *_ in DEFAULT.get(lst, []):
+        if value in (k, lab):
+            return k
     for e in reg.get(lst, []):
-        if e['label'] == value:
+        if value in (e['label'], e['key']):
             return e['key']
-    try:
-        return key_of(lst, value)
-    except KeyError:
-        return None
+    return None
 
 
 @dataclass

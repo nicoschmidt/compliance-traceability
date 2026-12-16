@@ -147,10 +147,10 @@ def _reg_label(reg, lst, key):
 
 
 def _current_level(reg, level):
-    """An object's level in the label of the catalogue's REGISTER, also when it was written with a former label
-    (vocab.FORMER_LABELS); an unknown level is kept as it is, for check_catalogue and the drop-down to show."""
+    """An object's level in the label of the catalogue's REGISTER, also when it is given as the key (as in workbooks
+    written while the labels were the keys); an unknown level is kept as it is, for the drop-down to show."""
     key = key_from(reg, 'OBJLEVEL', level)
-    return label(reg, 'OBJLEVEL', key) if key and any(e['key'] == key for e in reg['OBJLEVEL']) else level
+    return label(reg, 'OBJLEVEL', key) if key else level
 
 
 def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup, findings=None):

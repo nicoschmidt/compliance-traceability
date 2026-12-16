@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Generate the catalogue workbook (read-only view) from a JSON catalogue directory.
 
-usage: python make_catalogue.py CATALOGUE_DIR OUT.xlsx [--rows N] [--internal] [--pack DIR ...] [--public-only] [--no-packs | --only ID[,ID...]]
+usage: python make_catalogue.py CATALOGUE_DIR OUT.xlsx [--rows N] [--internal] [--crs any|all]
+                                [--pack DIR ...] [--public-only] [--no-packs | --only ID[,ID...]]
+
+The CR sheet shows for each CR the loaded source documents that need it (ctm.project.cr_sources). --crs keeps only the
+CRs needed by any / all of the packs named in --only (without --only: of the loaded packs); such a workbook is a view
+and cannot be the base of a project.
 """
 import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -9,8 +14,9 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Alignment
 
-from ctm.schema import CATALOGUE, CATALOGUE_CHECKS
-from ctm.register import write_register, DEFAULT
+from ctm.schema import CATALOGUE, CATALOGUE_CHECKS, CR_FILTER_MARK
+from ctm.register import write_register, label, DEFAULT
+from ctm.project import cr_sources, register_from_vocab
 from ctm.store import load_catalogue, to_tables
 from ctm.common import header, body_cell, add_list_validation, CHK_FONT, BODY, F
 from check_catalogue import add_pack_options, pack_args, pack_only
@@ -23,12 +29,52 @@ README = [
     ('REGISTER', 'Every category string, from ctm/vocab.py. Formulas and drop-downs reference it, never literal strings.'),
     ('Drop-downs', 'Columns bound to a register list only accept its labels.'),
     ('Grey italic columns', '"chk:" columns are formula checks for authors (references exist, counting links). Do not edit.'),
+    ('Sources of a CR', 'CR sheet, grey columns after the checks: "Sources (needed for)" lists the loaded source documents '
+     'whose selection contains the CR (a counting link to it, to an ancestor or to a descendant; spec § 5.4); "*" marks a '
+     'source that needs it only under a link condition, which depends on the project\'s scoping tags. "Sources (direct '
+     'link)" lists the sources with a counting link to the CR itself. "in <SD>" is yes/no per source, for filtering.'),
     ('Licensed sources', 'SP "Text" of licensed standards is omitted unless generated with --internal (internal use only); SR statements are our own paraphrase (spec § 7).'),
     ('Checks', 'Run check_catalogue.py on the JSON catalogue before releasing a baseline.'),
 ]
 
 
-def build(path, data=None, rows=300):
+def source_columns(data, reg_default):
+    """(labels, {cr_id: [values]}, cr_sources) of the source columns of the CR sheet, from the catalogue tables."""
+    reg = register_from_vocab(reg_default)
+    yes, no = label(reg, 'YN', 'YES'), label(reg, 'YN', 'NO')
+    sds = [r['sd_id'] for r in data['SD'] if r['sd_id']]
+    src = cr_sources(data, reg)
+    vals = {}
+    for k, v in src.items():
+        needed = '; '.join(sd + ('*' if sd in v['conditional'] else '') for sd in v['needed'])
+        vals[k] = [needed, '; '.join(v['direct'])] + [yes if sd in v['needed'] else no for sd in sds]
+    return ['Sources (needed for)', 'Sources (direct link)'] + [f'in {sd}' for sd in sds], vals, src
+
+
+def filter_crs(data, src, mode, groups):
+    """data with the CR sheet restricted to the CRs needed by any / all (mode) of the groups {name: [sd_id]}; a group
+    needs a CR if one of its sources does."""
+    def keep(k):
+        hits = [any(sd in src[k]['needed'] for sd in sds) for sds in groups.values()]
+        return any(hits) if mode == 'any' else all(hits)
+    return dict(data, CR=[r for r in data['CR'] if keep(r['cr_id'])])
+
+
+def build(path, data=None, rows=300, crs_filter=None):
+    """Write the catalogue workbook of the tables `data` (store.to_tables) to path. crs_filter: (mode, {pack: [sd_id]})
+    with mode 'any' or 'all' restricts the CR sheet (make_catalogue.py --crs); the README sheet then names the filter."""
+    reg_default = DEFAULT if data is None or 'REGISTER' not in data else data['REGISTER']
+    src_labels, src_vals = [], {}
+    if data and all(s in data for s in ('SD', 'SP', 'SR', 'CR', 'LINK_SR_CR')):
+        src_labels, src_vals, src = source_columns(data, reg_default)
+        if crs_filter:
+            data = filter_crs(data, src, *crs_filter)
+    readme = list(README)
+    if crs_filter:
+        mode, groups = crs_filter
+        readme.append((CR_FILTER_MARK, f'CR sheet restricted to the CRs needed by {mode} of: {", ".join(groups)} '
+                       f'(make_catalogue.py --crs {mode}). A view only: build_project.py refuses this workbook, since a '
+                       f'project needs the whole master list. Links to CRs not listed show chk: cr_ok = no.'))
     wb = Workbook()
     ws0 = wb.active
     ws0.title = 'README'
@@ -36,18 +82,19 @@ def build(path, data=None, rows=300):
     ws0.column_dimensions['B'].width = 110
     ws0['A1'] = 'Compliance Traceability – Catalogue'
     ws0['A1'].font = Font(name=F, size=14, bold=True)
-    for i, (a, b) in enumerate(README, 3):
+    for i, (a, b) in enumerate(readme, 3):
         ws0.cell(row=i, column=1, value=a).font = Font(name=F, bold=True)
         c = ws0.cell(row=i, column=2, value=b); c.font = BODY; c.alignment = Alignment(wrap_text=True, vertical='top')
 
-    write_register(wb, DEFAULT if data is None or 'REGISTER' not in data else data['REGISTER'])
+    write_register(wb, reg_default)
 
     for sheet, cols in CATALOGUE.items():
         ws = wb.create_sheet(sheet)
         checks = CATALOGUE_CHECKS.get(sheet, [])
-        labels = [c.label for c in cols] + [f'chk: {k}' for k in checks]
-        widths = [c.width for c in cols] + [11] * len(checks)
-        fills = {len(cols) + i + 1: 'D9D9D9' for i in range(len(checks))}
+        extra = src_labels if sheet == 'CR' else []
+        labels = [c.label for c in cols] + [f'chk: {k}' for k in checks] + extra
+        widths = [c.width for c in cols] + [11] * len(checks) + [22, 18][:len(extra)] + [9] * max(len(extra) - 2, 0)
+        fills = {len(cols) + i + 1: 'D9D9D9' for i in range(len(checks) + len(extra))}
         header(ws, labels, widths, fills)
         recs = (data or {}).get(sheet, [])
         nrows = max(rows, len(recs) + 50)
@@ -86,6 +133,10 @@ def build(path, data=None, rows=300):
             for k, chk in enumerate(checks):
                 c = ws.cell(row=r, column=len(cols) + k + 1, value=f[chk])
                 c.font = CHK_FONT
+        for i, rec in enumerate(recs if extra else [], 2):
+            for k, v in enumerate(src_vals.get(rec['cr_id'], [])):
+                c = ws.cell(row=i, column=len(cols) + len(checks) + k + 1, value=v or None)
+                c.font = CHK_FONT
         ws.freeze_panes = 'B2'
         ws.auto_filter.ref = f'A1:{get_column_letter(len(labels))}{nrows + 1}'
     wb.save(path)
@@ -98,7 +149,16 @@ if __name__ == '__main__':
     ap.add_argument('out')
     ap.add_argument('--rows', type=int, default=300)
     ap.add_argument('--internal', action='store_true', help='include verbatim text of licensed sources (internal use only, spec § 7)')
+    ap.add_argument('--crs', choices=['any', 'all'],
+                    help='keep only the CRs needed by any / all of the packs named in --only (default: loaded packs)')
     add_pack_options(ap)
     a = ap.parse_args()
-    cat = load_catalogue(a.catalogue, *pack_args(a), only=pack_only(a, a.catalogue))
-    print(build(a.out, to_tables(cat, internal=a.internal), a.rows))
+    only = pack_only(a, a.catalogue)
+    cat = load_catalogue(a.catalogue, *pack_args(a), only=only)
+    crs_filter = None
+    if a.crs:
+        named = [p for p in (only if only is not None else cat.packs) if p in cat.packs]
+        if not named:
+            sys.exit('--crs: no pack loaded')
+        crs_filter = (a.crs, {p: list(cat.packs[p][1].sources) for p in named})
+    print(build(a.out, to_tables(cat, internal=a.internal), a.rows, crs_filter))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the catalogue workbook (read-only view) from a JSON catalogue directory.
 
-usage: python make_catalogue.py CATALOGUE_DIR OUT.xlsx [--rows N] [--internal] [--pack DIR ...] [--public-only | --no-packs]
+usage: python make_catalogue.py CATALOGUE_DIR OUT.xlsx [--rows N] [--internal] [--pack DIR ...] [--public-only] [--no-packs | --only ID[,ID...]]
 """
 import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ from ctm.schema import CATALOGUE, CATALOGUE_CHECKS
 from ctm.register import write_register, DEFAULT
 from ctm.store import load_catalogue, to_tables
 from ctm.common import header, body_cell, add_list_validation, CHK_FONT, BODY, F
-from check_catalogue import add_pack_options, pack_args
+from check_catalogue import add_pack_options, pack_args, pack_only
 
 README = [
     ('Catalogue workbook', 'Source layer (SD, SP, SR) and catalogue layer (CR, LINK_SR_CR, CORR, DECISIONS) of the '
@@ -100,4 +100,5 @@ if __name__ == '__main__':
     ap.add_argument('--internal', action='store_true', help='include verbatim text of licensed sources (internal use only, spec § 7)')
     add_pack_options(ap)
     a = ap.parse_args()
-    print(build(a.out, to_tables(load_catalogue(a.catalogue, *pack_args(a)), internal=a.internal), a.rows))
+    cat = load_catalogue(a.catalogue, *pack_args(a), only=pack_only(a, a.catalogue))
+    print(build(a.out, to_tables(cat, internal=a.internal), a.rows))

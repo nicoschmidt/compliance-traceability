@@ -1,6 +1,6 @@
 """Run the web viewer (local use only).
 
-  python -m backend CATALOGUE_DIR [--pack DIR ...] [--public-only | --no-packs] [--internal]
+  python -m backend CATALOGUE_DIR [--pack DIR ...] [--public-only] [--no-packs | --only ID[,ID...]] [--internal]
                     [--projects DIR ...] [--host 127.0.0.1] [--port 8765]
 
 Serves the API under /api and, when it has been built (cd frontend && npm run build), the frontend from frontend/dist.
@@ -13,7 +13,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from check_catalogue import add_pack_options, pack_args   # noqa: E402
+from check_catalogue import add_pack_options, pack_args, pack_only   # noqa: E402
 from backend.app import create_app                         # noqa: E402
 
 
@@ -28,7 +28,8 @@ def main():
     a = ap.parse_args()
     projects = a.projects or [p for p in [os.path.join(REPO, 'projects')] if os.path.isdir(p)]
     packs, defaults = pack_args(a)
-    app = create_app(a.catalogue, packs, defaults, internal=a.internal, projects=projects,
+    only = pack_only(a, a.catalogue)
+    app = create_app(a.catalogue, packs, defaults, internal=a.internal, projects=projects, only=only,
                      static_dir=os.path.join(REPO, 'frontend', 'dist'))
     import uvicorn
     uvicorn.run(app, host=a.host, port=a.port)

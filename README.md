@@ -61,13 +61,16 @@ Data conventions:
 Every tool loads the master list, its public packs and the extra packs given by, in this order: `--pack DIR`
 (repeatable; a pack or a directory of packs), the environment variable `CTM_PACKS` (paths separated by `:` on
 macOS/Linux, `;` on Windows), or `ctm.local.json` in the repository root. `--public-only` ignores the extra packs,
-`--no-packs` loads the master list alone. CRs that only a known but unloaded pack reaches are counted as `UNREACHED`
-by the check; orphans are warned only when all known packs are loaded.
+`--no-packs` loads the master list alone. `--only ID[,ID...]` (repeatable) keeps, of the packs found this way, only
+the named ones and the packs they require (`requires` in `pack.json`; the tool names the packs it adds); a pack ID
+that is not found stops the tool. CRs that only a known but unloaded pack reaches are counted as `UNREACHED` by the
+check; orphans are warned only when all known packs are loaded.
 
 ```bash
 cp ctm.local.json.example ctm.local.json      # {"packs": ["../compliance-traceability-private/packs"]}
 python check_catalogue.py catalogue           # master list + public packs + configured packs
 python check_catalogue.py catalogue --public-only
+python make_catalogue.py catalogue data/Catalogue_MR.xlsx --only MR      # the MR pack only
 ```
 
 ## Files
@@ -130,7 +133,7 @@ cd frontend && npm install && npm run build && cd ..   # once, and after fronten
 python -m backend catalogue --projects ../compliance-traceability-private/projects    # http://127.0.0.1:8765
 ```
 
-- Options: the same pack options as the other tools (`--pack`, `--public-only`, `--no-packs`).
+- Options: the same pack options as the other tools (`--pack`, `--public-only`, `--no-packs`, `--only`).
 - `--internal` serves the verbatim text of licensed sources. Keep the server local (default host 127.0.0.1).
 - `--projects DIR` (repeatable) sets the seed folders; the default is `projects/`. A seed can also be loaded from a file
   in the browser.

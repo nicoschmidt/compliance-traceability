@@ -1,6 +1,7 @@
 """Data model and JSON store tests (no LibreOffice needed).  usage: pytest tests/test_model.py"""
-import json, os, shutil, sys, typing
+import json, os, shutil, subprocess, sys, typing
 
+import openpyxl
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -9,7 +10,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
 from ctm import checks, model, rules, schemas, vocab                                # noqa: E402
 from ctm.schema import CATALOGUE, PROJECT_INPUT                                      # noqa: E402
 from ctm.store import (CatalogueError, catalogue_files, default_packs, dumps_model, load_catalogue,  # noqa: E402
-                       load_project_record, load_project_seed, read_model, resolve_packs, to_tables)
+                       load_project_record, load_project_seed, read_model, resolve_packs, select_packs, to_tables)
 from ctm.vocab import VocabRef                                                       # noqa: E402
 from backbone_metrics import metrics                                                 # noqa: E402
 
@@ -179,6 +180,47 @@ def test_resolve_packs(tmp_path, monkeypatch):
     assert resolve_packs(root) == [p1, os.path.abspath('a'), os.path.abspath('b')]
     assert resolve_packs(root, []) == [p1] and resolve_packs(root, [], defaults=False) == []
     assert resolve_packs(root, [priv[0]]) == [p1, priv[0]]
+
+
+def test_only_selects_packs_by_id():
+    """--only / only=: the named packs and, transitively, the packs they require; nothing else."""
+    assert list(load_catalogue(SAMPLE, [], only=['TR5469']).packs) == ['TR5469']
+    mr = load_catalogue(SAMPLE, [], only=['MR'])                     # MR requires AIA and MR-AIDA (sample fixture)
+    assert list(mr.packs) == ['MR', 'AIA', 'MR-AIDA'] and set(mr.sds) == {'MR', 'AIA', 'MR-AIDA'}
+    assert not any('requires pack' in e for e in checks.check(mr)[0])
+    assert list(load_catalogue(SAMPLE, [EXTRA], only=['EN18228']).packs) == ['AIA', 'EN18228']
+    assert list(load_catalogue(SAMPLE, [EXTRA], only=['TR5469', 'DEMO']).packs) == ['TR5469', 'DEMO']
+    dirs = resolve_packs(SAMPLE, [])
+    assert resolve_packs(SAMPLE, [], only=None) == dirs
+    kept, added = select_packs(dirs, ['MR'])
+    assert added == ['AIA', 'MR-AIDA'] and [os.path.basename(d) for d in kept] == ['MR', 'AIA', 'MR-AIDA']
+    with pytest.raises(CatalogueError, match='pack NOPE not found; found: MR, AIA, MR-AIDA, EN18228, TR5469'):
+        load_catalogue(SAMPLE, [], only=['NOPE'])
+    with pytest.raises(CatalogueError, match='pack DEMO not found'):  # extra packs not loaded: not selectable
+        resolve_packs(SAMPLE, [], only=['DEMO'])
+
+
+def run_tool(*args):
+    return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=ROOT,
+                          env={**os.environ, 'CTM_PACKS': ''})
+
+
+def test_only_option_of_the_tools(tmp_path):
+    out = os.path.join(tmp_path, 'cat.xlsx')
+    r = run_tool('make_catalogue.py', SAMPLE, out, '--only', 'MR')
+    assert r.returncode == 0, r.stderr
+    assert '--only: also loading AIA, MR-AIDA (required by MR)' in r.stderr
+    wb = openpyxl.load_workbook(out, read_only=True)
+    assert [row[0] for row in wb['SD'].iter_rows(min_row=2, values_only=True) if row[0]] == ['MR', 'AIA', 'MR-AIDA']
+    bad = os.path.join(tmp_path, 'bad.xlsx')
+    r = run_tool('make_catalogue.py', SAMPLE, bad, '--only', 'TR5469,NOPE')
+    assert r.returncode == 1 and '--only: pack NOPE not found; found: MR, AIA' in r.stderr and not os.path.exists(bad)
+    r = run_tool('make_catalogue.py', SAMPLE, bad, '--only', 'MR', '--no-packs')
+    assert r.returncode == 2 and 'not allowed with argument' in r.stderr and not os.path.exists(bad)
+    r = run_tool('check_catalogue.py', SAMPLE, '--only', 'TR5469', '--only', 'AIA')
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = run_tool(os.path.join('tools', 'backbone_metrics.py'), SAMPLE, '--only', 'TR5469')
+    assert r.returncode == 0 and list(json.loads(r.stdout)['sr']) == ['TR5469'], r.stdout + r.stderr
 
 
 def test_load_rejects_a_pack_as_root():

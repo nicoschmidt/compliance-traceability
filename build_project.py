@@ -25,7 +25,7 @@ from ctm.schema import (CATALOGUE, PROJECT_INPUT, PRJ_FIELDS, CI_COLS, CI_EDITAB
 from ctm.register import write_register, read_register, as_default_format, labels, label
 from ctm.common import (header, body_cell, add_list_validation, add_status_colours, read_table, col_letter,
                         combine_formula, counts_over, R, BODY, BOLD, CHK_FONT, F, WRAP)
-from ctm.project import checklist_rows, merge_entries, natkey, select_project
+from ctm.project import checklist_rows, key_from, merge_entries, natkey, select_project
 from ctm.record import check as check_record, derived_severity, render_citations
 from ctm.store import CatalogueError, load_project_record, load_project_seed, seed_inputs
 
@@ -146,6 +146,13 @@ def _reg_label(reg, lst, key):
     return label(reg, lst, key)
 
 
+def _current_level(reg, level):
+    """An object's level in the label of the catalogue's REGISTER, also when it was written with a former label
+    (vocab.FORMER_LABELS); an unknown level is kept as it is, for check_catalogue and the drop-down to show."""
+    key = key_from(reg, 'OBJLEVEL', level)
+    return label(reg, 'OBJLEVEL', key) if key and any(e['key'] == key for e in reg['OBJLEVEL']) else level
+
+
 def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup, findings=None):
     """Build the project workbook from its inputs (labels) and the previous CI entries {ci_id: CI row}. With
     `findings` (rows of a project record), V_FINDINGS lists them; otherwise it lists the CIs with a severity."""
@@ -153,6 +160,7 @@ def _assemble(cat, prj, basis_rows, tags, objects, ev, old_ci, out_path, backup,
     C = {s: read_table(cat, s, cols) for s, cols in CATALOGUE.items()}
 
     role_attr = {e['label']: e['attr'] for e in reg['SPROLE']}
+    objects = [dict(o, level=_current_level(reg, o['level'])) for o in objects]
     sd_status = {r['sd_id']: r['lifecycle_status'] for r in C['SD']}
     basis = [b['sd_id'] for b in basis_rows if b['sd_id']]
     S = select_project(C, reg, basis, tags, objects)

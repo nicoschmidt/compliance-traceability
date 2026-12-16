@@ -3,6 +3,9 @@
 Each list holds (key, label, colour, attribute, description) entries. Data files store **keys**; labels are display
 text written into the REGISTER sheet of generated workbooks. Exception: applicability rules and project tag values use
 the rule vocabulary (TAG labels and value labels), as defined in spec § 4.6.
+
+Tables, workbooks and catalogue snapshots carry labels, so a label that changes is kept in FORMER_LABELS: key_of
+still reads it, and what was written before the change keeps loading.
 """
 from typing import Annotated
 
@@ -74,11 +77,12 @@ DEFAULT = {
     'CRTYPE': [('DESIGN', 'Design property', '', '', ''), ('TEST', 'Verification/test', '', '', ''),
                ('DOC', 'Document content', '', '', ''), ('PROCESS', 'Process', '', '', ''),
                ('ORG', 'Organisational', '', '', ''), ('IFU', 'Information for use', '', '', '')],
-    'OBJLEVEL': [('ORG', 'ORG', '', '', 'Organisation (manufacturer / provider)'),
-                 ('PRD', 'PRD', '', '', 'Product: machine or safety component placed on the market'),
-                 ('SF', 'SF', '', '', 'Safety function'), ('AIF', 'AIF', '', '', 'AI function / AI component'),
-                 ('TE', 'TE', '', '', 'Technology element (TR 5469 7.1 / TS 22440 5.2)'),
-                 ('DEV', 'DEV', '', '', 'Development process / toolchain')],
+    'OBJLEVEL': [('ORG', 'Organisation', '', '', 'Organisation (manufacturer / provider)'),
+                 ('PRD', 'Product', '', '', 'Product: machine or safety component placed on the market'),
+                 ('SF', 'Safety function', '', '', 'Safety function'),
+                 ('AIF', 'AI function', '', '', 'AI function / AI component'),
+                 ('TE', 'Technology element', '', '', 'Technology element (TR 5469 7.1 / TS 22440 5.2)'),
+                 ('DEV', 'Development', '', '', 'Development process / toolchain')],
     'VMETHOD': [('DOCREV', 'Document review', '', '', ''), ('ANALYSIS', 'Analysis/calculation', '', '', ''),
                 ('WITNESS', 'Test witnessing', '', '', ''), ('TESTREC', 'Test-record review', '', '', ''),
                 ('INSPECT', 'Inspection', '', '', ''), ('INTERVIEW', 'Interview', '', '', ''),
@@ -199,6 +203,12 @@ class VocabRef:
         return f'VocabRef({self.lst!r})'
 
 
+# Labels an entry had before, {list: {key: (former label, ...)}}: read back as the key (key_of), never written.
+FORMER_LABELS = {
+    'OBJLEVEL': {k: (k,) for k in ('ORG', 'PRD', 'SF', 'AIF', 'TE', 'DEV')},     # until #23 the label was the key
+}
+
+
 def keys(lst):
     return [e[0] for e in DEFAULT[lst]]
 
@@ -215,9 +225,13 @@ def label_of(lst, key):
 
 
 def key_of(lst, label):
+    """The key of a label of register list `lst`: its current label or a former one (FORMER_LABELS)."""
     for e in DEFAULT[lst]:
         if e[1] == label:
             return e[0]
+    for k, former in FORMER_LABELS.get(lst, {}).items():
+        if label in former:
+            return k
     raise KeyError((lst, label))
 
 

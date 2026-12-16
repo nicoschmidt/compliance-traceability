@@ -14,9 +14,11 @@ from ctm.project import (AUTO_PREFIX, checklist_rows, cr_sources, merge_entries,
                          register_from_vocab, select_crs, select_project)
 from ctm.register import read_register, write_register                                # noqa: E402
 from ctm.schema import CI_COLS, PROJECT_INPUT                                         # noqa: E402
+from ctm import vocab                                                                  # noqa: E402
 from ctm.model import ProjectRecord                                                   # noqa: E402
 from ctm.store import (CatalogueError, load_catalogue, load_project_record, load_project_seed,  # noqa: E402
                        seed_inputs, to_tables)
+from ctm.vocab import FORMER_LABELS                                                   # noqa: E402
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures')
 SAMPLE = os.path.join(FIX, 'sample', 'catalogue')
@@ -302,3 +304,116 @@ def test_build_project_refuses_a_filtered_catalogue(tmp_path):
         build_project.build_from_record(cat, load_project_record(RECORD), prj)
     r = subprocess.run([sys.executable, 'build_project.py', cat, prj, '--init'], capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 1 and 'cannot be the base of a project' in r.stderr and not os.path.exists(prj)
+
+
+# ------------------------------------------------------------------------------------------------ object level labels
+NEW_LEVELS = {'ORG': 'Organisation', 'PRD': 'Product', 'SF': 'Safety function', 'AIF': 'AI function',
+              'TE': 'Technology element', 'DEV': 'Development'}
+
+
+def _former(label):
+    """The label an OBJLEVEL entry had before #23, for a current label."""
+    return FORMER_LABELS['OBJLEVEL'][vocab.key_of('OBJLEVEL', label)][0]
+
+
+def _relabel_column(ws, header, change):
+    j = [c.value for c in ws[1]].index(header) + 1
+    for r in range(2, ws.max_row + 1):
+        v = ws.cell(row=r, column=j).value
+        if v not in (None, ''):
+            ws.cell(row=r, column=j, value=change(v))
+
+
+def test_object_levels_read_as_short_words():
+    assert {k: vocab.label_of('OBJLEVEL', k) for k in vocab.keys('OBJLEVEL')} == NEW_LEVELS
+    for k, former in FORMER_LABELS['OBJLEVEL'].items():
+        assert former == (k,) and vocab.key_of('OBJLEVEL', k) == k      # the former label was the key
+        assert vocab.key_of('OBJLEVEL', NEW_LEVELS[k]) == k
+
+
+def test_no_former_label_is_the_current_label_of_another_entry():
+    """Otherwise key_of would read a label written today as the key of a different entry."""
+    for lst, former in FORMER_LABELS.items():
+        current = {e[1]: e[0] for e in vocab.DEFAULT[lst]}
+        for k, labels in former.items():
+            assert k in vocab.keys(lst), (lst, k)
+            for lab in labels:
+                assert current.get(lab, k) == k, (lst, k, lab)
+
+
+def test_select_project_matches_object_levels_given_with_the_former_labels():
+    """A catalogue snapshot taken by the assessment application before #23 holds the former labels in its CR rows;
+    the objects arrive with the current ones, or the other way round. Both select what the current labels do."""
+    tables = to_tables(load_catalogue(SAMPLE, []))
+    _, basis, tags, objects, _ = seed_inputs(load_project_seed(SEED))
+    basis = [b['sd_id'] for b in basis]
+    reg = register_from_vocab()
+    want = select_project(tables, reg, basis, tags, objects).ci_rows
+    assert want and {c['level'] for c in want} <= set(NEW_LEVELS.values())
+
+    old_tables = dict(tables, CR=[dict(r, object_level=_former(r['object_level'])) for r in tables['CR']])
+    old_objects = [dict(o, level=_former(o['level'])) for o in objects]
+    for C, objs in ((old_tables, objects), (tables, old_objects), (old_tables, old_objects)):
+        got = select_project(C, reg, basis, tags, objs).ci_rows
+        assert got == want                          # the rows carry the current label, whatever came in
+
+
+@pytest.fixture
+def old_catalogue_xlsx(tmp_path):
+    """A catalogue workbook written before #23: the former OBJLEVEL labels on REGISTER and in the CR sheet."""
+    cat = str(tmp_path / 'old-cat.xlsx')
+    make_catalogue.build(cat, to_tables(load_catalogue(SAMPLE, [])))
+    wb = load_workbook(cat)
+    ws = wb['REGISTER']
+    for r in range(2, ws.max_row + 1):
+        if ws.cell(row=r, column=1).value == 'OBJLEVEL':
+            ws.cell(row=r, column=3, value=_former(ws.cell(row=r, column=3).value))
+    _relabel_column(wb['CR'], 'Object level', _former)
+    wb.save(cat)
+    return cat
+
+
+def test_a_project_workbook_with_the_former_labels_rebuilds_to_the_same_check_items(tmp_path, catalogue_xlsx):
+    prj = str(tmp_path / 'prj.xlsx')
+    build_project.init_project(catalogue_xlsx, prj, load_project_seed(SEED))
+    build_project.build_project(catalogue_xlsx, prj)
+    want = [r['ci_id'] for r in read_table(load_workbook(prj), 'CI', CI_COLS)]
+    assert want
+
+    wb = load_workbook(prj)                         # as written before #23
+    _relabel_column(wb['OBJECTS'], 'Level', _former)
+    _relabel_column(wb['CI'], 'Level', _former)
+    wb.save(prj)
+    build_project.build_project(catalogue_xlsx, prj)
+
+    wb = load_workbook(prj)
+    assert [r['ci_id'] for r in read_table(wb, 'CI', CI_COLS)] == want
+    assert {r['level'] for r in read_table(wb, 'CI', CI_COLS)} <= set(NEW_LEVELS.values())
+    objects = read_table(wb, 'OBJECTS', PROJECT_INPUT['OBJECTS'])
+    assert objects and {o['level'] for o in objects} <= set(NEW_LEVELS.values())
+
+
+def test_a_catalogue_workbook_with_the_former_labels_still_builds_projects(tmp_path, catalogue_xlsx,
+                                                                            old_catalogue_xlsx):
+    def ci_ids(cat, how):
+        out = str(tmp_path / f'{how}-{os.path.basename(cat)}')
+        if how == 'record':
+            build_project.build_from_record(cat, load_project_record(RECORD), out)
+        else:
+            build_project.init_project(cat, out, load_project_seed(SEED))
+            build_project.build_project(cat, out)
+        return [r['ci_id'] for r in read_table(load_workbook(out), 'CI', CI_COLS)]
+    for how in ('rebuild', 'record'):
+        want = ci_ids(catalogue_xlsx, how)
+        assert want and ci_ids(old_catalogue_xlsx, how) == want, how
+
+
+def test_generated_workbooks_show_the_new_object_level_labels(catalogue_xlsx, tmp_path):
+    wb = load_workbook(catalogue_xlsx)
+    assert {e['key']: e['label'] for e in read_register(wb)['OBJLEVEL']} == NEW_LEVELS
+    levels = {r[[c.value for c in wb['CR'][1]].index('Object level')] for r in wb['CR'].iter_rows(min_row=2, values_only=True)}
+    assert levels - {None, ''} <= set(NEW_LEVELS.values())
+    prj = str(tmp_path / 'prj.xlsx')
+    build_project.init_project(catalogue_xlsx, prj, load_project_seed(SEED))
+    objects = read_table(load_workbook(prj), 'OBJECTS', PROJECT_INPUT['OBJECTS'])
+    assert {o['level'] for o in objects} <= set(NEW_LEVELS.values())

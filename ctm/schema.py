@@ -200,5 +200,8 @@ CI_COLS = [
 ACTOR_FILL = {'system': 'D9D9D9', 'author': 'D9D9D9', 'client': 'DDEBF7', 'assessor': 'FFF2CC', 'reviewer': 'E2EFDA'}
 HEADER_FILL = '1F3864'
 
+# README row of a catalogue workbook whose CR sheet make_catalogue.py --crs filtered; build_project.py refuses it
+CR_FILTER_MARK = 'CR filter'
+
 CR_MAX_DEPTH = 3   # levels below a root CR handled by roll-up columns
 SP_MAX_DEPTH = 6   # levels below a root SP

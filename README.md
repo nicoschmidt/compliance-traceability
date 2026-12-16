@@ -73,6 +73,15 @@ python check_catalogue.py catalogue --public-only
 python make_catalogue.py catalogue data/Catalogue_MR.xlsx --only MR      # the MR pack only
 ```
 
+**Sources of a CR.** The CR sheet of the catalogue workbook shows, after the check columns, which loaded source
+documents need each CR: *Sources (needed for)* lists the sources whose selection contains it, the same selection by
+basis as in a project (a counting link to the CR, to an ancestor or to a descendant; spec § 5.4), with `*` for a
+source that needs it only under a link condition; *Sources (direct link)* lists the sources that link the CR itself;
+one `in <SD>` column per source holds yes / no, so that Excel's filter shows, for example, the CRs both MR and
+TR5469 need. `--crs any|all` writes only the CRs needed by any / all of the packs named in `--only` (without `--only`:
+of the loaded packs; packs loaded only because a named pack requires them do not count). Such a workbook is a view:
+`build_project.py` refuses it, because a project selects from the whole master list.
+
 ## Files
 
 | Path | Purpose |
@@ -107,6 +116,7 @@ python check_catalogue.py catalogue --fmt                                   # ca
 python make_catalogue.py catalogue data/Catalogue_CAT-2026.1-draft.xlsx     # generated, read-only workbook
                                                                            # (--internal: include licensed text, internal use only)
                                                                            # a workbook built with packs is as confidential as the packs
+python make_catalogue.py catalogue data/CRs_MR_TR5469.xlsx --only MR,TR5469 --crs any   # only the CRs MR or TR5469 need
 
 # project
 python build_project.py data/Catalogue_CAT-2026.1-draft.xlsx data/P26901.xlsx --init --seed ../compliance-traceability-private/projects/P26901.json

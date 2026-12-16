@@ -5,6 +5,8 @@ select_project(C, reg, basis, tags, objects) -> Selection
                                  reg: {list: [entry dict]} as register.read_register() returns it, or
                                  register_from_vocab(); basis: [sd_id]; tags: {tag label: value label};
                                  objects: [dict(object_id, level=<label>, ...)]
+select_crs(C, reg, basis)        IDs of the CRs a basis selects (the CRs of select_project, without a project)
+cr_sources(C, reg)               {cr_id: dict(needed, direct, conditional)}: the sources that need each CR
 checklist_rows(sel, sd_id)       rows of the checklist view V_CL_<SD> in the clause order of the source
 merge_entries(ci_rows, previous) carry the project entries of a previous checklist over to a rebuilt one, by ci_id
 
@@ -86,14 +88,13 @@ class Selection:
         return out
 
 
-def select_project(C, reg, basis, tags, objects):
+def _select_basis(C, reg, basis):
+    """Selection by basis (spec § 5.4): (link_counts, sp, sr, links, crs_all, children, selected CR IDs). The selected
+    CRs are those with a counting link from an SR of the basis, their descendants and their ancestors; deprecated CRs
+    are left out."""
     YES = _label(reg, 'YN', 'YES')
-    A = {e['key']: e['label'] for e in reg['APPL']}
     deprecated = _label(reg, 'CRSTATUS', 'DEPRECATED')
     link_counts = {e['label']: e['attr'] == YES for e in reg['LINKTYPE']}
-
-    # ---- selection by basis
-    basis = [b for b in basis if b]
     sp = {r['sp_id']: r for r in C['SP'] if r['sd_id'] in basis}
     sr = {}
     for r in C['SR']:
@@ -117,6 +118,77 @@ def select_project(C, reg, basis, tags, objects):
         p = crs_all[k]['parent_cr']
         while p and p in crs_all:
             sel.add(p); p = crs_all[p]['parent_cr']
+    return link_counts, sp, sr, links, crs_all, children, sel
+
+
+def _links_on_cr(links, sr, link_counts, crs_all):
+    """{cr_id: [(sd, condition, guidance)]} of the counting links."""
+    on_cr = {}
+    for l in links:
+        if link_counts.get(l['link_type']) and l['cr_id'] in crs_all:
+            on_cr.setdefault(l['cr_id'], []).append((sr[l['sr_id']]['sd_id'], str(l.get('condition') or '').strip(),
+                                                     str(l.get('guidance') or '').strip()))
+    return on_cr
+
+
+def _source_links(k, on_cr, crs_all):
+    """{sd: [(condition, guidance)]} of the nearest CR on the path k -> root that the source links."""
+    out, n, seen = {}, k, set()
+    while n and n in crs_all and n not in seen:
+        seen.add(n)
+        for sd, c, g in on_cr.get(n, []):
+            if out.setdefault(sd, (n, []))[0] == n:
+                out[sd][1].append((c, g))
+        n = crs_all[n]['parent_cr']
+    return {sd: v[1] for sd, v in out.items()}
+
+
+def select_crs(C, reg, basis):
+    """IDs of the CRs a basis selects, in natural order: the CRs of select_project(...).crs, without a project."""
+    basis = [b for b in basis if b]
+    return sorted(_select_basis(C, reg, basis)[-1], key=natkey)
+
+
+def cr_sources(C, reg):
+    """Which source documents of the catalogue tables need each CR: {cr_id: dict(needed=[sd], direct=[sd],
+    conditional=[sd])} for every CR row of C, sources in the order of C['SD'].
+    needed: the sources whose selection by basis (select_crs) contains the CR; direct: the sources with a counting
+    link to the CR itself; conditional: the sources of `needed` that require the CR only under a link condition -
+    for a leaf of their selection, every link of the source on the nearest linked CR towards the root carries a
+    condition; for a parent CR, this holds for all its leaves. Link conditions depend on a project's scoping tags and
+    are not evaluated here."""
+    out = {r['cr_id']: dict(needed=[], direct=[], conditional=[]) for r in C['CR']}
+    for sd in [r['sd_id'] for r in C['SD'] if r['sd_id']]:
+        link_counts, _, sr, links, crs_all, children, sel = _select_basis(C, reg, [sd])
+        on_cr = _links_on_cr(links, sr, link_counts, crs_all)
+        cond = {}
+
+        def conditional(k):
+            if k not in cond:
+                ch = [c for c in children.get(k, []) if c in sel]
+                if ch:
+                    cond[k] = all(conditional(c) for c in ch)
+                else:
+                    lst = _source_links(k, on_cr, crs_all).get(sd, [])
+                    cond[k] = bool(lst) and all(c for c, _ in lst)
+            return cond[k]
+        for k in sel:
+            if k not in out:
+                continue
+            out[k]['needed'].append(sd)
+            if k in on_cr:
+                out[k]['direct'].append(sd)
+            if conditional(k):
+                out[k]['conditional'].append(sd)
+    return out
+
+
+def select_project(C, reg, basis, tags, objects):
+    A = {e['key']: e['label'] for e in reg['APPL']}
+
+    # ---- selection by basis
+    basis = [b for b in basis if b]
+    link_counts, sp, sr, links, crs_all, children, sel = _select_basis(C, reg, basis)
     crs = {k: crs_all[k] for k in sorted(sel, key=natkey)}
     corr = [c for c in C['CORR'] if c['from_sp'] in sp or c['to_sp'] in sp]
     S = Selection(basis=basis, tags=tags, objects=objects, link_counts=link_counts, sp=sp, sr=sr, links=links,
@@ -125,22 +197,10 @@ def select_project(C, reg, basis, tags, objects):
     # ---- source-specific link conditions and guidance (spec § 4.5, § 5.4): per source of the basis, the counting
     #      links on the nearest linked CR on the path leaf -> root decide. A leaf CR is applicable if its own rule holds
     #      and the condition of at least one source holds (OR); a link without condition always holds.
-    on_cr = {}
-    for l in links:
-        if link_counts.get(l['link_type']) and l['cr_id'] in crs_all:
-            on_cr.setdefault(l['cr_id'], []).append((sr[l['sr_id']]['sd_id'], str(l.get('condition') or '').strip(),
-                                                     str(l.get('guidance') or '').strip()))
+    on_cr = _links_on_cr(links, sr, link_counts, crs_all)
 
     def source_links(k):
-        """{sd: [(condition, guidance)]} of the nearest CR on the path k -> root that the source links."""
-        out, n, seen = {}, k, set()
-        while n and n in crs_all and n not in seen:
-            seen.add(n)
-            for sd, c, g in on_cr.get(n, []):
-                if out.setdefault(sd, (n, []))[0] == n:
-                    out[sd][1].append((c, g))
-            n = crs_all[n]['parent_cr']
-        return {sd: v[1] for sd, v in out.items()}
+        return _source_links(k, on_cr, crs_all)
 
     def effective_rule(k):
         base = str(crs[k]['applicability_rule'] or '').strip()

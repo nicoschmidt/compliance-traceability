@@ -21,7 +21,7 @@ from openpyxl.styles import Font, Alignment, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from ctm.schema import (CATALOGUE, PROJECT_INPUT, PRJ_FIELDS, CI_COLS, CI_EDITABLE, ACTOR_FILL,
-                        CR_MAX_DEPTH, SP_MAX_DEPTH)
+                        CR_FILTER_MARK, CR_MAX_DEPTH, SP_MAX_DEPTH)
 from ctm.register import write_register, read_register, as_default_format, labels, label
 from ctm.common import (header, body_cell, add_list_validation, add_status_colours, read_table, col_letter,
                         combine_formula, counts_over, R, BODY, BOLD, CHK_FONT, F, WRAP)
@@ -34,10 +34,21 @@ class RecordError(ValueError):
     """The project record does not pass ctm.record.check."""
 
 
+def open_catalogue(cat_path):
+    """The catalogue workbook at cat_path. Raises CatalogueError if make_catalogue.py --crs filtered its CR sheet: a
+    project selects from the whole master list, so a filtered view would silently drop CRs from it."""
+    cat = load_workbook(cat_path)
+    readme = cat['README'].iter_rows(values_only=True) if 'README' in cat.sheetnames else []
+    if any(r and r[0] == CR_FILTER_MARK for r in readme):
+        raise CatalogueError(f'{cat_path}: its CR sheet is filtered (make_catalogue.py --crs) and cannot be the base of a '
+                             f'project; generate the catalogue workbook without --crs')
+    return cat
+
+
 # ------------------------------------------------------------------------------------------ init
 def init_project(cat_path, prj_path, seed=None):
     """Create the project input sheets; `seed` (ctm.model.ProjectSeed) pre-fills them."""
-    cat = load_workbook(cat_path)
+    cat = open_catalogue(cat_path)
     reg = read_register(cat)
     wb = Workbook()
     wb.remove(wb.active)
@@ -92,7 +103,7 @@ def build_project(cat_path, prj_path, out_path=None):
     if 'CI' in old.sheetnames:
         for r in read_table(old, 'CI', CI_COLS):
             old_ci[r['ci_id']] = r
-    return _assemble(load_workbook(cat_path), prj, P['BASIS'], tags, P['OBJECTS'], P['EV'], old_ci, out_path,
+    return _assemble(open_catalogue(cat_path), prj, P['BASIS'], tags, P['OBJECTS'], P['EV'], old_ci, out_path,
                      backup=out_path == prj_path)
 
 
@@ -102,7 +113,7 @@ def build_from_record(cat_path, record, out_path):
     errors, warnings = check_record(record)
     if errors:
         raise RecordError('project record has errors:\n  ' + '\n  '.join(errors))
-    cat = load_workbook(cat_path)
+    cat = open_catalogue(cat_path)
     reg = read_register(cat)
     prj, basis, tags, objects, ev = seed_inputs(record)
     sev = derived_severity(record)
@@ -603,7 +614,11 @@ if __name__ == '__main__':
         for w in info.pop('warnings'):
             print('WARNING', w)
         print(info)
-    elif a.init:
-        print(init_project(a.catalogue, a.project, load_project_seed(a.seed) if a.seed else None))
     else:
-        print(build_project(a.catalogue, a.project))
+        try:
+            if a.init:
+                print(init_project(a.catalogue, a.project, load_project_seed(a.seed) if a.seed else None))
+            else:
+                print(build_project(a.catalogue, a.project))
+        except CatalogueError as ex:
+            sys.exit(str(ex))

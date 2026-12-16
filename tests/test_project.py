@@ -1,6 +1,6 @@
 """ctm.project on the JSON store must give the same selection as build_project.py on the workbooks, and a project record
 builds into a project workbook (pytest)."""
-import json, os, sys
+import json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -10,15 +10,17 @@ from openpyxl import Workbook, load_workbook                                    
 
 import build_project, make_catalogue                                                  # noqa: E402
 from ctm.common import read_table                                                     # noqa: E402
-from ctm.project import (AUTO_PREFIX, checklist_rows, merge_entries, register_from_vocab,  # noqa: E402
-                         select_project)
+from ctm.project import (AUTO_PREFIX, checklist_rows, cr_sources, merge_entries, natkey,  # noqa: E402
+                         register_from_vocab, select_crs, select_project)
 from ctm.register import read_register, write_register                                # noqa: E402
 from ctm.schema import CI_COLS, PROJECT_INPUT                                         # noqa: E402
 from ctm.model import ProjectRecord                                                   # noqa: E402
-from ctm.store import load_catalogue, load_project_record, load_project_seed, seed_inputs, to_tables  # noqa: E402
+from ctm.store import (CatalogueError, load_catalogue, load_project_record, load_project_seed,  # noqa: E402
+                       seed_inputs, to_tables)
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures')
 SAMPLE = os.path.join(FIX, 'sample', 'catalogue')
+EXTRA = os.path.join(FIX, 'extra_packs')
 SEED = os.path.join(FIX, 'sample_project.json')
 RECORD = os.path.join(FIX, 'sample_record.json')
 
@@ -217,3 +219,86 @@ def test_the_package_installs_every_script_the_installed_scripts_need():
             todo += sorted(_root_imports(name))
     assert 'check_catalogue' in needed                       # make_catalogue imports it: the check sees imports
     assert needed <= installed
+
+
+# ------------------------------------------------------------------------------------------------ sources of a CR
+def test_cr_sources_follow_the_selection_by_basis():
+    C = to_tables(load_catalogue(SAMPLE, [EXTRA]))
+    reg = register_from_vocab()
+    src = cr_sources(C, reg)
+    for sd in [r['sd_id'] for r in C['SD']]:
+        needed = sorted([k for k, v in src.items() if sd in v['needed']], key=natkey)
+        assert needed == select_crs(C, reg, [sd]) == list(select_project(C, reg, [sd], {}, []).crs), sd
+    assert src['CR.ROB.001.1'] == dict(needed=['MR', 'AIA'], direct=[], conditional=[])     # through its parent
+    assert 'AIA' in src['CR.PERF.004']['needed'] and 'AIA' not in src['CR.PERF.004']['direct']  # through its children
+    assert src['CR.FS.001']['conditional'] == ['DEMO']                                       # DEMO's link has a condition
+
+
+def test_cr_sources_ignore_non_counting_links_and_deprecated_crs():
+    C = to_tables(load_catalogue(SAMPLE, []))
+    reg = register_from_vocab()
+    support = next(e['label'] for e in reg['LINKTYPE'] if e['attr'] != 'yes')
+    deprecated = next(e['label'] for e in reg['CRSTATUS'] if e['key'] == 'DEPRECATED')
+    C['LINK_SR_CR'] = [dict(l, link_type=support) if l['cr_id'] == 'CR.PHYS.001' else l for l in C['LINK_SR_CR']]
+    C['CR'] = [dict(r, status=deprecated) if r['cr_id'] == 'CR.HO.001' else r for r in C['CR']]
+    src = cr_sources(C, reg)
+    assert src['CR.PHYS.001']['needed'] == [] and src['CR.HO.001']['needed'] == []
+    assert 'CR.HO.001' not in select_crs(C, reg, ['MR'])
+
+
+def test_cr_sources_condition_on_a_parent_marks_its_leaves_and_itself():
+    C = to_tables(load_catalogue(SAMPLE, []))
+    C['LINK_SR_CR'] = [dict(l, condition='AI.learning = dynamic') if l['cr_id'] == 'CR.ROB.001' and '.AIA.' in l['sr_id']
+                       else l for l in C['LINK_SR_CR']]
+    src = cr_sources(C, register_from_vocab())
+    for k in ('CR.ROB.001', 'CR.ROB.001.1', 'CR.ROB.001.2'):
+        assert src[k]['conditional'] == ['AIA'], k                                           # MR links without condition
+
+
+def test_catalogue_workbook_shows_the_sources_of_each_cr(tmp_path):
+    path = str(tmp_path / 'cat.xlsx')
+    make_catalogue.build(path, to_tables(load_catalogue(SAMPLE, [EXTRA])))
+    rows = list(load_workbook(path, read_only=True)['CR'].iter_rows(values_only=True))
+    h = list(rows[0])
+    assert h[-8:] == ['Sources (needed for)', 'Sources (direct link)', 'in MR', 'in AIA', 'in MR-AIDA', 'in EN18228',
+                      'in TR5469', 'in DEMO']
+    row = {r[0]: dict(zip(h, r)) for r in rows[1:] if r[0]}
+    assert row['CR.FS.001']['Sources (needed for)'] == 'MR; DEMO*'
+    assert (row['CR.FS.001']['in DEMO'], row['CR.FS.001']['in AIA']) == ('yes', 'no')
+    assert row['CR.ROB.001.1']['Sources (direct link)'] is None
+
+
+def make_catalogue_cli(*args):
+    return subprocess.run([sys.executable, 'make_catalogue.py', SAMPLE, *args, '--public-only'], capture_output=True,
+                          text=True, cwd=ROOT, env={**os.environ, 'CTM_PACKS': ''})
+
+
+def cr_ids(path):
+    return [r[0] for r in load_workbook(path, read_only=True)['CR'].iter_rows(min_row=2, values_only=True) if r[0]]
+
+
+def test_crs_option_filters_by_the_packs_named(tmp_path):
+    mr = str(tmp_path / 'mr.xlsx')
+    r = make_catalogue_cli(mr, '--only', 'MR', '--crs', 'any')        # loads AIA and MR-AIDA too: required by MR
+    assert r.returncode == 0, r.stderr
+    tables = to_tables(load_catalogue(SAMPLE, []))
+    assert cr_ids(mr) == [r['cr_id'] for r in tables['CR'] if r['cr_id'] in select_crs(tables, register_from_vocab(), ['MR'])]
+    assert 'CR.PMM.001' not in cr_ids(mr)                             # needed by AIA only
+    both = str(tmp_path / 'both.xlsx')
+    assert make_catalogue_cli(both, '--only', 'AIA,TR5469', '--crs', 'all').returncode == 0
+    assert cr_ids(both) == ['CR.PERF.004', 'CR.PERF.004.1']
+    readme = [r for r in load_workbook(both, read_only=True)['README'].iter_rows(values_only=True) if r[0] == 'CR filter']
+    assert readme and 'all of: AIA, TR5469' in readme[0][1]
+    r = make_catalogue_cli(str(tmp_path / 'none.xlsx'), '--no-packs', '--crs', 'any')
+    assert r.returncode == 1 and '--crs: no pack loaded' in r.stderr
+
+
+def test_build_project_refuses_a_filtered_catalogue(tmp_path):
+    cat, prj = str(tmp_path / 'cat.xlsx'), str(tmp_path / 'prj.xlsx')
+    assert make_catalogue_cli(cat, '--crs', 'any').returncode == 0
+    with pytest.raises(CatalogueError, match='filtered'):
+        build_project.init_project(cat, prj, load_project_seed(SEED))
+    with pytest.raises(CatalogueError, match='filtered'):
+        build_project.build_from_record(cat, load_project_record(RECORD), prj)
+    r = subprocess.run([sys.executable, 'build_project.py', cat, prj, '--init'], capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 1 and 'cannot be the base of a project' in r.stderr and not os.path.exists(prj)

@@ -5,6 +5,8 @@ select_project(C, reg, basis, tags, objects) -> Selection
                                  reg: {list: [entry dict]} as register.read_register() returns it, or
                                  register_from_vocab(); basis: [sd_id]; tags: {tag label: value label};
                                  objects: [dict(object_id, level=<label>, ...)]
+                                 Object levels are matched by key, so labels written before a label change
+                                 (vocab.FORMER_LABELS) still select; the CI rows carry the label of reg.
 select_crs(C, reg, basis)        IDs of the CRs a basis selects (the CRs of select_project, without a project)
 cr_sources(C, reg)               {cr_id: dict(needed, direct, conditional)}: the sources that need each CR
 checklist_rows(sel, sd_id)       rows of the checklist view V_CL_<SD> in the clause order of the source
@@ -17,7 +19,7 @@ from dataclasses import dataclass, field
 
 from . import rules
 from .schema import CI_EDITABLE
-from .vocab import DEFAULT
+from .vocab import DEFAULT, key_of
 
 AUTO_PREFIX = 'Rule '   # auto-generated applicability justifications start with this
 
@@ -51,6 +53,18 @@ def _label(reg, lst, key):
         if e['key'] == key:
             return e['label']
     raise KeyError((lst, key))
+
+
+def key_from(reg, lst, value):
+    """The key of `value` in register list `lst`: a label of reg (a workbook's REGISTER, or the vocabulary), or a
+    current or former label of the vocabulary (vocab.key_of). None if it is neither."""
+    for e in reg.get(lst, []):
+        if e['label'] == value:
+            return e['key']
+    try:
+        return key_of(lst, value)
+    except KeyError:
+        return None
 
 
 @dataclass
@@ -223,7 +237,9 @@ def select_project(C, reg, basis, tags, objects):
         return '\n'.join(out)
 
     # ---- rule results of leaf CRs
-    levels = {o['level'] for o in objects}
+    levels = {key_from(reg, 'OBJLEVEL', o['level']) for o in objects} - {None}
+    cr_level = {k: key_from(reg, 'OBJLEVEL', r['object_level']) for k, r in crs.items()}
+    level_label = {e['key']: e['label'] for e in reg.get('OBJLEVEL', [])}
     rule_res, eff_rule, guid = S.rule_res, S.eff_rule, S.guid
     for k, r in crs.items():
         if any(c in crs for c in children.get(k, [])):
@@ -246,7 +262,7 @@ def select_project(C, reg, basis, tags, objects):
     sel_full = {x for x, sets in full_sets.items() if x in crs and any(y in crs for ys in sets.values() for y in ys)}
 
     def applicable(y):
-        return any(rule_res[l][0] is not False and crs[l]['object_level'] in levels for l in S.leaves(y))
+        return any(rule_res[l][0] is not False and cr_level[l] in levels for l in S.leaves(y))
     chained = lambda y: any(l in sel_full for l in S.leaves(y))   # refiner substituted itself: not supported
     for x, sets in full_sets.items():
         if x not in rule_res:
@@ -262,7 +278,8 @@ def select_project(C, reg, basis, tags, objects):
             continue                                # parents and substituted CRs have no own CIs
         res, unk = rule_res[k]
         for o in objects:
-            if o['level'] != r['object_level']:
+            level = key_from(reg, 'OBJLEVEL', o['level'])
+            if level is None or level != cr_level[k]:
                 continue
             if res is False:
                 auto, just = A['NA_FEAT'], f'{AUTO_PREFIX}not met: {eff_rule[k]}'
@@ -270,7 +287,8 @@ def select_project(C, reg, basis, tags, objects):
                 auto, just = A['APPLICABLE'], f'{AUTO_PREFIX}undetermined ({", ".join(unk)}) – assessor to confirm'
             else:
                 auto, just = A['APPLICABLE'], ''
-            S.ci_rows.append(dict(ci_id=f'{o["object_id"]}/{k}', object_id=o['object_id'], level=o['level'], cr_id=k,
+            S.ci_rows.append(dict(ci_id=f'{o["object_id"]}/{k}', object_id=o['object_id'],
+                                  level=level_label.get(level, o['level']), cr_id=k,
                                   domain=r['domain'], title=r['title'], statement=r['statement'],
                                   acceptance_criterion=r['acceptance_criterion'], assessor_guidance=guid[k],
                                   expected_evidence=r['expected_evidence'], rule_applicability=auto,

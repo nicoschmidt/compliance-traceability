@@ -79,8 +79,8 @@ DEFAULT = {
                   'management, post-market monitoring and incident handling. Every project needs one, usually exactly '
                   'one: the organisation that places the product on the market. It has no parent.'),
                  ('PRD', 'Product', '', '', 'The product placed on the market: the machine, or the safety component '
-                  'sold on its own. Every project needs one per product assessed, usually one. It usually has no '
-                  'parent; the other objects of the project sit below it.'),
+                  'sold on its own. Every project needs one per product assessed, usually one. Its parent is the '
+                  'organisation; the other objects of the project sit below it.'),
                  ('SF', 'Safety function', '', '', 'A safety function the AI system performs or takes part in, such as '
                   'slowing down or stopping when a person is detected. Needed when the AI system takes part in a '
                   'safety function (sys.control_system or sys.protective_device = yes); one per safety function. '
@@ -94,7 +94,8 @@ DEFAULT = {
                   'element; one per group of elements of the same class. Its parent is the AI function.'),
                  ('DEV', 'Development', '', '', 'The development process and its toolchain: data pipeline, labelling, '
                   'training, test and simulation tools. Needed in every project with a trained model; usually one, '
-                  'more where AI functions are developed with separate processes. It usually has no parent.')],
+                  'more where AI functions are developed with separate processes. Its parent is the organisation, or '
+                  'the product where the development belongs to that one product.')],
     'VMETHOD': [('DOCREV', 'Document review', '', '', ''), ('ANALYSIS', 'Analysis/calculation', '', '', ''),
                 ('WITNESS', 'Test witnessing', '', '', ''), ('TESTREC', 'Test-record review', '', '', ''),
                 ('INSPECT', 'Inspection', '', '', ''), ('INTERVIEW', 'Interview', '', '', ''),

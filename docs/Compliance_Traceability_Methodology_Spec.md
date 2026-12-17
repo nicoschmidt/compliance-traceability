@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.4.1 (assessments in a multi-user application: roles, sign-off, release) |
+| **Version** | 0.4.2 (assessments in a multi-user application: roles, sign-off, release) |
 | **Date** | 17 December 2026 |
 | **Project** | Functional Safety & AI — assessment of AI systems under the Machinery Regulation (EU) 2023/1230 |
 | **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. The project layer moves into the assessment application (§ 8.4); parts of phase 7 are brought forward (§ 12). |
@@ -26,6 +26,7 @@
 | 0.3.9 | 25 Oct 2026 | Decisions D1–D38 moved to architecture decision records (ADR-0003 to ADR-0040) in the private project repository `compliance-traceability-project`; § 10 keeps the mapping, so that references in the catalogue data and in this document stay resolvable. Checkpoint reports moved there from `docs/` (§ 7). Catalogue decisions (D0001 ff.) unchanged. |
 | 0.3.10 | 5 Dec 2026 | Project record (ADR-0046): one validated JSON document with the seed, the check-item entries and the findings, from which the project workbook can be built (§ 4.7, § 8.1). Check items cite evidence by item, revision and locator; the free-text `evidence_refs` is rendered in the workbook, no longer stored (§ 4.8). Evidence items have a kind (file, link, reference) and revisions (§ 4.9). Findings are entities with their own ID, the check items they affect, required action, proposed remediation and a status up to verified closure; a check item's finding severity is derived from its open findings, and a Fail needs an open Major or Minor finding (new § 4.12, § 5.5, § 6.1). New register lists `EVKIND`, `FSTATUS`. |
 | 0.4 | 6 Dec 2026 | Assessments in a multi-user application (ADR-0041, ADR-0045). The project layer moves from the project workbook into the assessment application; the catalogue stays the JSON store, and the project workbook becomes an export of the project record (§ 4.1, § 8.1, new § 8.4). `ctm/rollup.py` is the authoritative implementation of § 5.6; the workbook formulas are tested against it (§ 8.1, § 8.4). The threshold "more than one concurrent assessor" is reached for the project layer (§ 8.2). The *Filled by* column is enforced per role; the reviewer of a check item is not its assessor; a later change clears a sign-off; verdicts and findings reach the client only once the assessor has released them, per check item and per finding; assessor and reviewer remarks are internal (§ 4.8, § 4.12, § 5.5, § 11). In the application the client never sees text of licensed sources or the conditions and guidance of their coverage links (§ 7). The tool migration of the project layer and baseline handling are brought forward from phase 7; the method frozen after phase 3 becomes v1.0 (§ 12). ADR-0010 is superseded for the project layer (§ 10). |
+| 0.4.2 | 17 Dec 2026 | The register describes every scoping tag — what it asks and what decides the answer — and every value of the lists the tags use; scales defined by a standard name the standard and clause only. Integrity-level tags take the highest level required of the safety functions the AI system takes part in (§ 4.6). The object levels are described by what an object is, when a project needs one, how many and their usual parent (§ 4.7). Keys and labels are unchanged. |
 | 0.4.1 | 17 Dec 2026 | The domains are ordered along the AI system's lifecycle, cross-cutting domains (QMS, TD, TOOL) last; the order of the register list DOMAIN, which tools use to list and group by domain (§ 6.2). Object levels have short labels (Organisation, Product, Safety function, AI function, Technology element, Development); their keys are unchanged (§ 4.7, § 6.3). |
 
 ---
@@ -217,15 +218,15 @@ Effect: where a standard covers a legal requirement completely, the project chec
 
 ### 4.6 Scoping vocabulary (applicability tags)
 
-Tags and their allowed values are defined in the register (list `TAG`; each tag names the register list holding its values). Project tag values are entered in the project's `TAGS` sheet.
+Tags and their allowed values are defined in the register (list `TAG`; each tag names the register list holding its values). Project tag values are entered in the project's `TAGS` sheet. The register's description of a tag says what it asks about the product, in a form the assessor can answer, and what decides the answer where that needs a judgement; each of its values has a description as well. Where a scale is defined by a standard, the descriptions name the standard and clause only. The tools show these descriptions as help: the `REGISTER` sheet of the workbooks, the project inputs of the assessment application.
 
 | Tag group | Tags (as used in rules) and values |
 |---|---|
 | **AI system category** (one list; combines MR classification and Step-2 category) | `AI.cat` ∈ {**A5** – safety component with fully or partially self-evolving behaviour (MR Annex I Part A item 5) · **A6** – machinery with embedded self-evolving safety system (Part A item 6) · **B15** – AI-based protective device detecting persons, not self-evolving (Part B item 15) · **B17** – AI-based logic unit for safety functions, not self-evolving (Part B item 17) · **SC** – other AI safety component, not in Part A/B (Annex II, MR Art 3(3), AIA Art 6(1b)) · **NSF** – AI not a safety function (AIA Art 6(1a)) · **NSF-SE** – AI not a safety function, self-evolving}. Final list to be confirmed in Phase 4. `AI.learning` ∈ {static, dynamic}. `AI.rl` ∈ {yes, no} — reinforcement learning or other reward-based optimisation used (TR 5469 8.4.3; CR.MODEL.006/007) |
 | **AIA classification** (derived from `AI.cat`) | `AIA.high_risk_6_1` ∈ {yes, no, tbd} |
 | **AI classification** (usage level and technology class as defined in TR 5469 6.2) | `AI.usage_level` ∈ {A1, A2, B1, B2, C, D}; `AI.tech_class` ∈ {I, II, III} (renamed from `TS.AUL` / `TS.SWTC`, D0042). The TR 5469 links to CRs that address data-driven (Class II) technology carry the condition `AI.tech_class != I`. |
-| **Integrity level** | `INT.PL` ∈ {a…e}; `INT.SIL` ∈ {1…3}; `INT.AISC` ∈ {1…3} (required systematic capability of the AI part, on the scale of the applied AI standard). Conditions derived from the measure ratings of an AI standard combine `AI.usage_level` and `INT.AISC`, e.g. `AI.usage_level = A1 AND INT.AISC in {2, 3}`; they are conditions on that standard's coverage links (§ 4.5), not CR rules. |
-| **System types** (the AI system is, or is part of …) | `sys.control_system`, `sys.protective_device`, `sys.guard_interlock`, `sys.remote_control`, `sys.wireless_control`, `sys.supervisory_function` (MR 3.2.4), `sys.hmi` — each ∈ {yes, no}. These replace the former domains CTRL and PROT. |
+| **Integrity level** | `INT.PL` ∈ {a…e}; `INT.SIL` ∈ {1…3} — required by the risk assessment of the safety functions the AI system takes part in, the highest where they differ; `INT.AISC` ∈ {1…3} (required systematic capability of the AI part, on the scale of the applied AI standard). Conditions derived from the measure ratings of an AI standard combine `AI.usage_level` and `INT.AISC`, e.g. `AI.usage_level = A1 AND INT.AISC in {2, 3}`; they are conditions on that standard's coverage links (§ 4.5), not CR rules. |
+| **System types** (the AI system is, or is part of …) | `sys.control_system`, `sys.protective_device`, `sys.guard_interlock`, `sys.remote_control`, `sys.wireless_control`, `sys.supervisory_function` (supervisory function of autonomous mobile machinery, MR Annex III 3.2.4), `sys.hmi` — each ∈ {yes, no}. These replace the former domains CTRL and PROT. |
 | **Machine features** | `feat.mobile`, `feat.autonomous_mobile`, `feat.lifting`, `feat.lifting_persons` ∈ {yes, no}; further features from MR Annex III chapters 2–6 added when needed |
 | **Product** | `prod.type` ∈ {machinery, related-product, PCM} (MR Art 3(1), 2(1)(a)–(e), 3(10)); reserved for partly completed machinery, atomised in Phase 5 |
 | **Conformity assessment** | `conf.module` ∈ {A, B+C, H, G} — route chosen under MR Art 25; selects one child of the OR group CR.CONF.001.2 and CR.CHG.007 (B+C, H). Whether the route is permitted for the classification is an acceptance criterion, not a rule, so a wrong choice is reported as Fail |
@@ -252,14 +253,16 @@ Evaluation is three-valued. A rule is **undetermined** if a tag it needs is unse
 
 ### 4.7 Assessment project and assessment objects
 
-| Object level | Code | Pilot example |
-|---|---|---|
-| Organisation (manufacturer/provider) | ORG | Manufacturer's QMS, PMM, incident process |
-| Product (machine, or safety component placed on the market) | PRD | Camera-based protective device |
-| Safety function | SF | SF-01: detect person in protective field → slow down; SF-02: … → stop |
-| AI function / AI component | AIF | AIF-01: CNN person detector |
-| Technology element (TR 5469 7.1 / TS 22440 5.2) | TE | TE-01 trained detector (Class II); TE-02 inference software stack (Class I); TE-03 inference hardware (Class I). One TE object per group of elements of the same class; check items CR.GEN.006.1/.2 |
-| Development process / toolchain | DEV | Data pipeline, training, labelling, simulation toolchain |
+| Object level | Code | What it is | When needed, how many | Usual parent | Pilot example |
+|---|---|---|---|---|---|
+| Organisation | ORG | The manufacturer or provider: quality management, post-market monitoring, incident handling | Always; usually one | none | Manufacturer's QMS, PMM, incident process |
+| Product | PRD | The product placed on the market: the machine, or the safety component sold on its own | Always; one per product assessed, usually one | none | Camera-based protective device |
+| Safety function | SF | A safety function the AI system performs or takes part in | When the AI system takes part in a safety function (`sys.control_system` or `sys.protective_device` = yes); one per safety function | PRD | SF-01: detect person in protective field → slow down; SF-02: … → stop |
+| AI function | AIF | One task of the AI system, with the model, data and software behind it | Always; one per task with a model, training data and tests of its own | PRD | AIF-01: CNN person detector |
+| Technology element | TE | A group of the AI function's technology elements of the same class (TR 5469 7.1 / TS 22440 5.2) | When the AI function is classified element by element (check items CR.GEN.006.1/.2); one per group of elements of the same class | AIF | TE-01 trained detector (Class II); TE-02 inference software stack (Class I); TE-03 inference hardware (Class I) |
+| Development | DEV | The development process and its toolchain | Whenever a model is trained; usually one | none | Data pipeline, training, labelling, simulation toolchain |
+
+A level without an object in the project has no check items; its common requirements roll up as *Not instantiated* (§ 5.6). The register's description of each level says the same in short, for the tools to show as help.
 
 The project record holds: client, product, use case(s), selected SD editions, catalogue baseline, tag values, a **boundary statement** (what is inside the object of assessment and what is inherited from the host machine or the organisation), a list of **agreed exclusions** (each with an agreement reference, e.g. offer or contract clause), and the list of objects. Together with the evidence register (§ 4.9), the entries per check item (§ 4.8) and the findings (§ 4.12) this is the **project record**: one JSON document, validated by the data model, from which the project workbook can be built (§ 8.1). It pins the catalogue baseline it was assessed against.
 

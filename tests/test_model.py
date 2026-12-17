@@ -586,3 +586,46 @@ def test_register_sheet_lists_the_domains_in_that_order():
     assert [e['key'] for e in read_register(wb)['DOMAIN']] == DOMAIN_ORDER
     orders = [r[3] for r in wb['REGISTER'].iter_rows(min_row=2, values_only=True) if r[0] == 'DOMAIN']
     assert orders == list(range(1, len(DOMAIN_ORDER) + 1))
+
+
+# ------------------------------------------------------------------------------------------------ register descriptions
+def test_every_tag_says_what_it_asks():
+    """#27: each tag's description keeps the form `<group> | <text>`, and the text is more than the tag's name."""
+    for key, label, _, value_list, desc in vocab.DEFAULT['TAG']:
+        group, _, text = desc.partition(' | ')
+        assert group and len(text.split()) >= 8, key
+        assert value_list in vocab.DEFAULT, key
+
+
+def test_every_value_of_a_tag_is_described():
+    for value_list in {e[3] for e in vocab.DEFAULT['TAG']}:
+        for key, label, *_, desc in vocab.DEFAULT[value_list]:
+            assert desc and desc != label, (value_list, key)
+
+
+def test_scales_of_a_standard_name_it_and_its_clause():
+    for lst in ['USAGELVL', 'TECHCLASS']:
+        assert all(e[4].endswith('ISO/IEC TR 5469, 6.2') for e in vocab.DEFAULT[lst]), lst
+
+
+def test_object_levels_say_what_they_are_when_needed_and_their_parent():
+    for key, label, *_, desc in vocab.DEFAULT['OBJLEVEL']:
+        assert desc != label and len(desc.split()) > 20, key
+        assert 'parent' in desc, key
+        assert any(w in desc for w in ['Every project', 'Needed']), key
+
+
+def test_keys_and_labels_of_the_described_lists_are_unchanged():
+    """#27 changes descriptions only: seeds, records and rules use these keys and labels."""
+    pairs = {lst: [(e[0], e[1]) for e in vocab.DEFAULT[lst]]
+             for lst in ['OBJLEVEL', 'YN', 'YNT', 'LEARNING', 'USAGELVL', 'TECHCLASS', 'PL', 'SIL', 'AISC', 'ORGSIZE']}
+    assert pairs == {
+        'OBJLEVEL': [('ORG', 'Organisation'), ('PRD', 'Product'), ('SF', 'Safety function'), ('AIF', 'AI function'),
+                     ('TE', 'Technology element'), ('DEV', 'Development')],
+        'YN': [('YES', 'yes'), ('NO', 'no')], 'YNT': [('YES', 'yes'), ('NO', 'no'), ('TBD', 'tbd')],
+        'LEARNING': [('STATIC', 'static'), ('DYNAMIC', 'dynamic')],
+        'USAGELVL': [(k, k) for k in ['A1', 'A2', 'B1', 'B2', 'C', 'D']],
+        'TECHCLASS': [(k, k) for k in ['I', 'II', 'III']],
+        'PL': [(k.upper(), k) for k in 'abcde'],
+        'SIL': [('S1', '1'), ('S2', '2'), ('S3', '3')], 'AISC': [('S1', '1'), ('S2', '2'), ('S3', '3')],
+        'ORGSIZE': [('SME', 'SME'), ('SMC', 'SMC'), ('LARGE', 'Large')]}

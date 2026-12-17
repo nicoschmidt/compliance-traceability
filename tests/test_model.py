@@ -566,3 +566,23 @@ def test_record_shape_errors_rejected(mutate, msg):
 def test_vocab_keys_unique():
     for lst, entries in vocab.DEFAULT.items():
         assert len({e[0] for e in entries}) == len(entries), lst
+
+
+# ------------------------------------------------------------------------------------------------ domain order
+DOMAIN_ORDER = ['GEN', 'ODD', 'RM', 'DATA', 'MODEL', 'PERF', 'ROB', 'FS', 'PHYS', 'HO', 'SEC', 'LOG', 'VV', 'CONF',
+                'INFO', 'PMM', 'INC', 'CHG',            # the AI system's lifecycle, from scoping to post-market
+                'QMS', 'TD', 'TOOL']                    # cross-cutting, last
+
+
+def test_domains_follow_the_lifecycle_with_the_cross_cutting_ones_last():
+    """Pinned (#25): the order of a register list is its order on REGISTER and in the tools that list it."""
+    assert vocab.keys('DOMAIN') == DOMAIN_ORDER
+
+
+def test_register_sheet_lists_the_domains_in_that_order():
+    from ctm.register import read_register, write_register
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    write_register(wb)
+    assert [e['key'] for e in read_register(wb)['DOMAIN']] == DOMAIN_ORDER
+    orders = [r[3] for r in wb['REGISTER'].iter_rows(min_row=2, values_only=True) if r[0] == 'DOMAIN']
+    assert orders == list(range(1, len(DOMAIN_ORDER) + 1))

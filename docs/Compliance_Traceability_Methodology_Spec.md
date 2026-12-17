@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 0.4 (assessments in a multi-user application: roles, sign-off, release) |
-| **Date** | 6 December 2026 |
+| **Version** | 0.4.1 (assessments in a multi-user application: roles, sign-off, release) |
+| **Date** | 17 December 2026 |
 | **Project** | Functional Safety & AI — assessment of AI systems under the Machinery Regulation (EU) 2023/1230 |
 | **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. The project layer moves into the assessment application (§ 8.4); parts of phase 7 are brought forward (§ 12). |
 | **Predecessor** | `MR_AIA_Traceability_Step1.xlsx` (MR Annex III ↔ AI Act matrix, 8 Oct 2026) |
@@ -26,6 +26,7 @@
 | 0.3.9 | 25 Oct 2026 | Decisions D1–D38 moved to architecture decision records (ADR-0003 to ADR-0040) in the private project repository `compliance-traceability-project`; § 10 keeps the mapping, so that references in the catalogue data and in this document stay resolvable. Checkpoint reports moved there from `docs/` (§ 7). Catalogue decisions (D0001 ff.) unchanged. |
 | 0.3.10 | 5 Dec 2026 | Project record (ADR-0046): one validated JSON document with the seed, the check-item entries and the findings, from which the project workbook can be built (§ 4.7, § 8.1). Check items cite evidence by item, revision and locator; the free-text `evidence_refs` is rendered in the workbook, no longer stored (§ 4.8). Evidence items have a kind (file, link, reference) and revisions (§ 4.9). Findings are entities with their own ID, the check items they affect, required action, proposed remediation and a status up to verified closure; a check item's finding severity is derived from its open findings, and a Fail needs an open Major or Minor finding (new § 4.12, § 5.5, § 6.1). New register lists `EVKIND`, `FSTATUS`. |
 | 0.4 | 6 Dec 2026 | Assessments in a multi-user application (ADR-0041, ADR-0045). The project layer moves from the project workbook into the assessment application; the catalogue stays the JSON store, and the project workbook becomes an export of the project record (§ 4.1, § 8.1, new § 8.4). `ctm/rollup.py` is the authoritative implementation of § 5.6; the workbook formulas are tested against it (§ 8.1, § 8.4). The threshold "more than one concurrent assessor" is reached for the project layer (§ 8.2). The *Filled by* column is enforced per role; the reviewer of a check item is not its assessor; a later change clears a sign-off; verdicts and findings reach the client only once the assessor has released them, per check item and per finding; assessor and reviewer remarks are internal (§ 4.8, § 4.12, § 5.5, § 11). In the application the client never sees text of licensed sources or the conditions and guidance of their coverage links (§ 7). The tool migration of the project layer and baseline handling are brought forward from phase 7; the method frozen after phase 3 becomes v1.0 (§ 12). ADR-0010 is superseded for the project layer (§ 10). |
+| 0.4.1 | 17 Dec 2026 | The domains are ordered along the AI system's lifecycle, cross-cutting domains (QMS, TD, TOOL) last; the order of the register list DOMAIN, which tools use to list and group by domain (§ 6.2). Object levels have short labels (Organisation, Product, Safety function, AI function, Technology element, Development); their keys are unchanged (§ 4.7, § 6.3). |
 
 ---
 
@@ -469,19 +470,31 @@ All CRs are in the master list. Decision and correspondence IDs are unique acros
 
 Domains group requirements by **concern** (what property is required). They are not grouped by **system type** (what kind of thing it is). System types such as control systems or protective devices are scoping tags (§ 4.6). For example, "no unexpected start after power restoration" belongs to domain FS and applies if `sys.control_system = yes`.
 
-| Code | Domain | Code | Domain |
-|---|---|---|---|
-| GEN | Scope, classification, boundary | SEC | Cybersecurity & protection against corruption |
-| RM | Risk management | FS | Safety-function behaviour & integrity (start, stop, fault reaction, response time, safe state, integrity level) |
-| ODD | Operational design domain & specification | | |
-| DATA | Data & data governance | HO | Human oversight & HMI |
-| MODEL | Model selection, creation, optimisation, explainability | LOG | Logging & traceability |
-| PERF | Performance, accuracy, uncertainty | CHG | Learning, change & modification management |
-| ROB | Robustness, fault control, architecture | VV | Verification, validation & testing |
-| INFO | Information for use, marking, warnings | TD | Technical documentation |
-| QMS | Quality management | PMM | Post-market monitoring |
-| INC | Incidents & corrective action | PHYS | Physical hazards: mechanical, electrical, thermal, noise, vibration, radiation … (mostly Inherited or Not in scope for AI components) |
-| CONF | Conformity assessment, declaration & marking: Annex I classification, module route, notified body, EU declaration of conformity, CE marking, production conformity | TOOL | AI-based development tools: definition, impact class, fault analysis, confidence level, qualification (TS 22440-1 Annex C) |
+The domains are listed in the order of the register list DOMAIN: along the AI system's lifecycle, from scoping to post-market, with the cross-cutting domains (QMS, TD, TOOL) last. Tools that list or group by domain use this order.
+
+| Code | Domain |
+|---|---|
+| GEN | Scope, classification, boundary |
+| ODD | Operational design domain & specification |
+| RM | Risk management |
+| DATA | Data & data governance |
+| MODEL | Model selection, creation, optimisation, explainability |
+| PERF | Performance, accuracy, uncertainty |
+| ROB | Robustness, fault control, architecture |
+| FS | Safety-function behaviour & integrity (start, stop, fault reaction, response time, safe state, integrity level) |
+| PHYS | Physical hazards: mechanical, electrical, thermal, noise, vibration, radiation … (mostly Inherited or Not in scope for AI components) |
+| HO | Human oversight & HMI |
+| SEC | Cybersecurity & protection against corruption |
+| LOG | Logging & traceability |
+| VV | Verification, validation & testing |
+| CONF | Conformity assessment, declaration & marking: Annex I classification, module route, notified body, EU declaration of conformity, CE marking, production conformity |
+| INFO | Information for use, marking, warnings |
+| PMM | Post-market monitoring |
+| INC | Incidents & corrective action |
+| CHG | Learning, change & modification management |
+| QMS | Quality management |
+| TD | Technical documentation |
+| TOOL | AI-based development tools: definition, impact class, fault analysis, confidence level, qualification (TS 22440-1 Annex C) |
 
 ### 6.3 Controlled vocabularies — register rule (single source of truth)
 

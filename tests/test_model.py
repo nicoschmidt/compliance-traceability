@@ -615,6 +615,17 @@ def test_object_levels_say_what_they_are_when_needed_and_their_parent():
         assert any(w in desc for w in ['Every project', 'Needed']), key
 
 
+def test_object_levels_name_their_usual_parent():
+    """#30: Product under the Organisation, Development under the Organisation or the Product (spec § 4.7)."""
+    desc = {k: d for k, *_, d in vocab.DEFAULT['OBJLEVEL']}
+    assert 'It has no parent' in desc['ORG']
+    assert 'Its parent is the organisation;' in desc['PRD']
+    assert 'Its parent is the product' in desc['SF'] and 'Its parent is the product' in desc['AIF']
+    assert 'Its parent is the AI function' in desc['TE']
+    assert 'Its parent is the organisation, or the product' in desc['DEV']
+    assert not any('no parent' in desc[k] for k in ('PRD', 'DEV'))
+
+
 def test_keys_and_labels_of_the_described_lists_are_unchanged():
     """#27 changes descriptions only: seeds, records and rules use these keys and labels."""
     pairs = {lst: [(e[0], e[1]) for e in vocab.DEFAULT[lst]]

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 0.4.3 (assessments in a multi-user application: roles, sign-off, release) |
-| **Date** | 17 December 2026 |
+| **Version** | 0.4.4 (assessments in a multi-user application: roles, sign-off, release) |
+| **Date** | 18 December 2026 |
 | **Project** | Functional Safety & AI — assessment of AI systems under the Machinery Regulation (EU) 2023/1230 |
 | **Status** | Draft. Method, data model and roadmap. Phase 1 implemented and tested. Phase 2 in progress: legal backbone (MR complete for manufacturers + AIA) ISO/IEC CD TS 22440-1 and ISO/IEC TR 5469 built and checked as private packs; all common requirements in the public master list (§ 8.3); refinements between standards and law typed (full / partly), full refinements substitute the legal requirement in projects. prEN 18228 next. Decisions: ADRs in the project repository, mapped in § 10. The project layer moves into the assessment application (§ 8.4); parts of phase 7 are brought forward (§ 12). |
 | **Predecessor** | `MR_AIA_Traceability_Step1.xlsx` (MR Annex III ↔ AI Act matrix, 8 Oct 2026) |
@@ -26,6 +26,7 @@
 | 0.3.9 | 25 Oct 2026 | Decisions D1–D38 moved to architecture decision records (ADR-0003 to ADR-0040) in the private project repository `compliance-traceability-project`; § 10 keeps the mapping, so that references in the catalogue data and in this document stay resolvable. Checkpoint reports moved there from `docs/` (§ 7). Catalogue decisions (D0001 ff.) unchanged. |
 | 0.3.10 | 5 Dec 2026 | Project record (ADR-0046): one validated JSON document with the seed, the check-item entries and the findings, from which the project workbook can be built (§ 4.7, § 8.1). Check items cite evidence by item, revision and locator; the free-text `evidence_refs` is rendered in the workbook, no longer stored (§ 4.8). Evidence items have a kind (file, link, reference) and revisions (§ 4.9). Findings are entities with their own ID, the check items they affect, required action, proposed remediation and a status up to verified closure; a check item's finding severity is derived from its open findings, and a Fail needs an open Major or Minor finding (new § 4.12, § 5.5, § 6.1). New register lists `EVKIND`, `FSTATUS`. |
 | 0.4 | 6 Dec 2026 | Assessments in a multi-user application (ADR-0041, ADR-0045). The project layer moves from the project workbook into the assessment application; the catalogue stays the JSON store, and the project workbook becomes an export of the project record (§ 4.1, § 8.1, new § 8.4). `ctm/rollup.py` is the authoritative implementation of § 5.6; the workbook formulas are tested against it (§ 8.1, § 8.4). The threshold "more than one concurrent assessor" is reached for the project layer (§ 8.2). The *Filled by* column is enforced per role; the reviewer of a check item is not its assessor; a later change clears a sign-off; verdicts and findings reach the client only once the assessor has released them, per check item and per finding; assessor and reviewer remarks are internal (§ 4.8, § 4.12, § 5.5, § 11). In the application the client never sees text of licensed sources or the conditions and guidance of their coverage links (§ 7). The tool migration of the project layer and baseline handling are brought forward from phase 7; the method frozen after phase 3 becomes v1.0 (§ 12). ADR-0010 is superseded for the project layer (§ 10). |
+| 0.4.4 | 18 Dec 2026 | Fields that drive nothing leave the project record (ADR-0048): the project's use cases, a basis source's use case with the register list `USECASE`, and an evidence item's client document ID, owner, confidentiality and, for a file, its location. A use case is the choice of the basis sources (§ 2). A seed or record that still carries one of them is refused like any other unknown field (§ 4.7, § 4.9). |
 | 0.4.3 | 17 Dec 2026 | Parents of assessment objects: a Product sits under the Organisation, a Development under the Organisation or the Product; an object's parent may be of any level above its own, and documents the structure without changing selection or roll-up (§ 4.7). The register's object-level descriptions say the same. |
 | 0.4.2 | 17 Dec 2026 | The register describes every scoping tag — what it asks and what decides the answer — and every value of the lists the tags use; scales defined by a standard name the standard and clause only. Integrity-level tags take the highest level required of the safety functions the AI system takes part in (§ 4.6). The object levels are described by what an object is, when a project needs one, how many and their usual parent (§ 4.7). Keys and labels are unchanged. |
 | 0.4.1 | 17 Dec 2026 | The domains are ordered along the AI system's lifecycle, cross-cutting domains (QMS, TD, TOOL) last; the order of the register list DOMAIN, which tools use to list and group by domain (§ 6.2). Object levels have short labels (Organisation, Product, Safety function, AI function, Technology element, Development); their keys are unchanged (§ 4.7, § 6.3). |
@@ -66,7 +67,7 @@ The goal is a single, reusable method that produces, for any assessment, a **che
 
 ## 2 Assessment use cases
 
-The same data structure serves all of the following. A use case is just a **selection of source documents** plus a reporting view.
+The same data structure serves all of the following. A use case is just a **selection of source documents** plus a reporting view: a project's use case is the choice of its basis sources, and the project record does not name it separately (ADR-0048).
 
 | ID | Use case | Basis (selected sources) | What is assessed | Report structure | Presumption statement |
 |---|---|---|---|---|---|
@@ -267,7 +268,7 @@ A level without an object in the project has no check items; its common requirem
 
 An object's parent may be an object of any level above its own, in the order Organisation > Product > Safety function > AI function > Technology element; a Development object sits under the Organisation or the Product. The parent documents the structure of the assessed system: it changes neither the selection of check items nor the roll-up, which go by the object's level alone.
 
-The project record holds: client, product, use case(s), selected SD editions, catalogue baseline, tag values, a **boundary statement** (what is inside the object of assessment and what is inherited from the host machine or the organisation), a list of **agreed exclusions** (each with an agreement reference, e.g. offer or contract clause), and the list of objects. Together with the evidence register (§ 4.9), the entries per check item (§ 4.8) and the findings (§ 4.12) this is the **project record**: one JSON document, validated by the data model, from which the project workbook can be built (§ 8.1). It pins the catalogue baseline it was assessed against.
+The project record holds: client, product, the basis sources with their editions, catalogue baseline, tag values, a **boundary statement** (what is inside the object of assessment and what is inherited from the host machine or the organisation), a list of **agreed exclusions** (each with an agreement reference, e.g. offer or contract clause), and the list of objects. Together with the evidence register (§ 4.9), the entries per check item (§ 4.8) and the findings (§ 4.12) this is the **project record**: one JSON document, validated by the data model, which refuses any field it does not define, from which the project workbook can be built (§ 8.1). It pins the catalogue baseline it was assessed against.
 
 ### 4.8 Check item (CI) — one checklist line
 
@@ -302,7 +303,7 @@ Partial verdicts are deliberately not allowed at CI level: an atomic item passes
 
 ### 4.9 Evidence item (EV)
 
-`ev_id`, title, **kind**, client document ID, version/date, work-product type, owner, confidentiality, storage location, **revisions**. Every document or test report gets one ID in the project's evidence register (fixed-width numbering, so `EV-001` never matches `EV-0010`), which stays the same across its revisions.
+`ev_id`, title, **kind**, version/date, work-product type, location (a link's URL, or where a reference was seen; a file has none), **revisions**. Every document or test report gets one ID in the project's evidence register (fixed-width numbering, so `EV-001` never matches `EV-0010`), which stays the same across its revisions. The title names the document, with the client's document number where it matters; the record keeps no separate client document ID, owner or confidentiality class, because nothing in the method reads them (ADR-0048).
 
 | Kind (register list `EVKIND`) | Meaning | Revision data |
 |---|---|---|

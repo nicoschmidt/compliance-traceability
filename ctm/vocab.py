@@ -136,9 +136,6 @@ DEFAULT = {
         ('MERGE', 'Merge'), ('SPLIT', 'Split'), ('DERIVED', 'Derived SR'), ('LINK', 'Link type'),
         ('REFINE', 'Refinement'), ('CATNA', 'Catalogue N/A'), ('CONFLICT', 'Conflict resolution'),
         ('CRITERION', 'Acceptance criterion'), ('SCOPE', 'Ingestion scope'), ('OTHER', 'Other')]],
-    'USECASE': [('UC1A', 'UC1a', '', '', 'Regulation, legal requirements'),
-                ('UC1B', 'UC1b', '', '', 'Regulation via harmonised standards'),
-                ('UC2', 'UC2', '', '', 'Specific standard'), ('UC2G', 'UC2-G', '', '', 'Guidance / TR')],
     'EVTYPE': [(k, l, '', '', '') for k, l in [
         ('ODD', 'ODD specification'), ('HARA', 'Risk assessment / HARA'),
         ('SRS', 'Safety requirements specification'), ('ARCH', 'Architecture description'),

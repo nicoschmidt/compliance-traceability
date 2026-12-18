@@ -59,7 +59,7 @@ export interface CrEval {
 
 export interface ProjectSeed {
   prj: Record<string, string> & { project_id: string }
-  basis: { sd_id: string; edition?: string; use_case?: string; note?: string }[]
+  basis: { sd_id: string; edition?: string; note?: string }[]
   tags: Record<string, string>
   objects: { object_id: string; level: string; name?: string; description?: string; parent_object?: string }[]
   ev?: Record<string, string>[]
@@ -76,7 +76,7 @@ export interface Evaluation {
   seed: ProjectSeed
   tags: Record<string, string>
   objects: { object_id: string; level: string; name?: string; description?: string; parent_object?: string }[]
-  basis: { sd_id: string; edition?: string; use_case?: string; note?: string }[]
+  basis: { sd_id: string; edition?: string; note?: string }[]
   missing_sources: string[]
   selection: { sp: string[]; sr: string[] }
   crs: Record<string, CrEval>

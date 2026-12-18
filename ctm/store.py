@@ -422,7 +422,7 @@ def seed_inputs(seed: ProjectSeed):
     from .schema import PRJ_FIELD_KEYS
     h = seed.prj.model_dump()
     prj = {lab: (_d(h[k]) if k == 'start_date' else h[k]) for k, lab in PRJ_FIELD_KEYS}
-    basis = [dict(sd_id=b.sd_id, edition=b.edition, use_case=_lab('USECASE', b.use_case), note=b.note) for b in seed.basis]
+    basis = [dict(sd_id=b.sd_id, edition=b.edition, note=b.note) for b in seed.basis]
     objects = [dict(o.model_dump(), level=_lab('OBJLEVEL', o.level)) for o in seed.objects]
     ev = [_ev_row(e) for e in seed.ev]
     return prj, basis, dict(seed.tags), objects, ev

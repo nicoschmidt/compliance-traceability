@@ -246,7 +246,7 @@ function ProjectOverview() {
       <Field label="Description" pre>{p.description}</Field>
       <Field label="Boundary" pre>{p.boundary_statement}</Field>
       <Field label="Agreed exclusions" pre>{p.agreed_exclusions}</Field>
-      <Field label="Basis">{ev.basis.map(b => <div key={b.sd_id}><IdLink id={b.sd_id} /> <span className="muted">{[b.edition, b.use_case].filter(Boolean).join(' · ')}</span>
+      <Field label="Basis">{ev.basis.map(b => <div key={b.sd_id}><IdLink id={b.sd_id} /> <span className="muted">{b.edition}</span>
         {ev.missing_sources.includes(b.sd_id) && <span className="warn"> not loaded</span>}</div>)}</Field>
       <Field label="Check items">{ev.counts.ci} – applicable {by('ok')}, undetermined {by('unknown')}, N/A by rule {by('na')}</Field>
       <Field label="Selection">{ev.counts.cr} CRs ({ev.counts.substituted} substituted), {ev.counts.sr} SRs, {ev.counts.links} links</Field>

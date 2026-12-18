@@ -59,25 +59,6 @@
           "title": "Edition",
           "type": "string"
         },
-        "use_case": {
-          "anyOf": [
-            {
-              "description": "Key of register list USECASE",
-              "enum": [
-                "UC1A",
-                "UC1B",
-                "UC2",
-                "UC2G"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Use Case"
-        },
         "note": {
           "default": "",
           "title": "Note",
@@ -233,7 +214,7 @@
     },
     "EvidenceItem": {
       "additionalProperties": false,
-      "description": "Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the\nclient's current version as entered in a seed; with revisions, the workbook shows the latest revision instead.",
+      "description": "Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the\nclient's current version as entered in a seed; with revisions, the workbook shows the latest revision instead.\nThe client's document number, owner and confidentiality are not kept (ADR-0048): the title names the document.",
       "properties": {
         "ev_id": {
           "minLength": 1,
@@ -263,11 +244,6 @@
           ],
           "default": null,
           "title": "Kind"
-        },
-        "client_doc_id": {
-          "default": "",
-          "title": "Client Doc Id",
-          "type": "string"
         },
         "version": {
           "default": "",
@@ -319,18 +295,9 @@
           "default": null,
           "title": "Type"
         },
-        "owner": {
-          "default": "",
-          "title": "Owner",
-          "type": "string"
-        },
-        "confidentiality": {
-          "default": "",
-          "title": "Confidentiality",
-          "type": "string"
-        },
         "location": {
           "default": "",
+          "description": "LINK: the URL; REF: where the document was seen. Never for FILE",
           "title": "Location",
           "type": "string"
         },
@@ -525,11 +492,6 @@
         "description": {
           "default": "",
           "title": "Description",
-          "type": "string"
-        },
-        "use_cases": {
-          "default": "",
-          "title": "Use Cases",
           "type": "string"
         },
         "catalogue_baseline": {

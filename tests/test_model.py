@@ -563,6 +563,47 @@ def test_record_shape_errors_rejected(mutate, msg):
         model.ProjectRecord.model_validate(rec)
 
 
+# ------------------------------------------------------------------------------------------------ retired fields
+RETIRED = [                     # ADR-0048: stored and exported only, read by nothing; a record carrying one is refused
+    ('prj', lambda d: d['prj'], 'use_cases'),
+    ('basis', lambda d: d['basis'][0], 'use_case'),
+    ('ev', lambda d: _ev(d, 'P26001-EV-002'), 'client_doc_id'),
+    ('ev', lambda d: _ev(d, 'P26001-EV-002'), 'owner'),
+    ('ev', lambda d: _ev(d, 'P26001-EV-002'), 'confidentiality'),
+]
+
+
+@pytest.mark.parametrize('cls,path', [(model.ProjectSeed, SEEDS[0]), (model.ProjectRecord, RECORDS[0])])
+@pytest.mark.parametrize('part,at,field', RETIRED)
+def test_a_retired_field_is_refused_and_named(cls, path, part, at, field):
+    data = json.load(open(path, encoding='utf-8'))
+    if part == 'ev' and not data.get('ev'):
+        pytest.skip('no evidence register')
+    at(data)[field] = 'some value'
+    with pytest.raises(Exception) as ex:
+        cls.model_validate(data)
+    assert field in str(ex.value) and 'Extra inputs are not permitted' in str(ex.value)
+
+
+def test_a_file_has_no_location_a_link_and_a_reference_have_one():
+    rec = json.load(open(RECORDS[0], encoding='utf-8'))
+    assert model.ProjectRecord.model_validate(rec)                                     # LINK and REF keep theirs
+    _ev(rec, 'P26001-EV-001')['location'] = 'Shelf 3'                                  # kind FILE
+    with pytest.raises(Exception, match='an item of kind FILE has none'):
+        model.ProjectRecord.model_validate(rec)
+
+
+def test_the_retired_fields_are_gone_from_the_register_and_the_workbook():
+    assert 'USECASE' not in vocab.DEFAULT
+    from ctm.schema import PRJ_FIELD_KEYS
+    assert 'use_cases' not in dict(PRJ_FIELD_KEYS)
+    assert [c.key for c in PROJECT_INPUT['BASIS']] == ['sd_id', 'edition', 'note']
+    assert [c.key for c in PROJECT_INPUT['EV']] == ['ev_id', 'title', 'kind', 'version', 'date', 'type', 'location']
+    for f in SEEDS + RECORDS:                                           # the fixtures carry none of them
+        text = open(f, encoding='utf-8').read()
+        assert not any(f'"{k}"' in text for k in ('use_cases', 'use_case', 'client_doc_id', 'owner', 'confidentiality'))
+
+
 def test_vocab_keys_unique():
     for lst, entries in vocab.DEFAULT.items():
         assert len({e[0] for e in entries}) == len(entries), lst

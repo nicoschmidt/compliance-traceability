@@ -131,7 +131,6 @@ PROJECT_INPUT = {
     'BASIS': [
         Col('sd_id', 'SD ID', 12, actor='assessor', required=True),
         Col('edition', 'Edition', 16, actor='assessor'),
-        Col('use_case', 'Use case', 10, 'USECASE', actor='assessor'),
         Col('note', 'Note', 40, actor='assessor'),
     ],
     'TAGS': [
@@ -151,18 +150,15 @@ PROJECT_INPUT = {
         Col('ev_id', 'Evidence ID', 16, actor='client', required=True, note='<P>-EV-<nnn> (fixed width)'),
         Col('title', 'Title', 40, actor='client'),
         Col('kind', 'Kind', 10, 'EVKIND', actor='client', note='File / Link / Reference'),
-        Col('client_doc_id', 'Client document ID', 18, actor='client'),
         Col('version', 'Version', 9, actor='client'),
         Col('date', 'Date', 11, actor='client'),
         Col('type', 'Work-product type', 22, 'EVTYPE', actor='client'),
-        Col('owner', 'Owner', 14, actor='client'),
-        Col('confidentiality', 'Confidentiality', 14, actor='client'),
-        Col('location', 'Location / link', 30, actor='client'),
+        Col('location', 'Location / link', 30, actor='client', note='Link: URL; Reference: where seen; none for File'),
     ],
 }
 
 PRJ_FIELD_KEYS = [('project_id', 'Project ID'), ('client', 'Client'), ('product', 'Product'),
-                  ('description', 'Description'), ('use_cases', 'Use case(s)'), ('catalogue_baseline', 'Catalogue baseline'),
+                  ('description', 'Description'), ('catalogue_baseline', 'Catalogue baseline'),
                   ('boundary_statement', 'Boundary statement'),
                   ('agreed_exclusions', 'Agreed exclusions (with agreement reference)'), ('assessor', 'Assessor'),
                   ('reviewer', 'Reviewer'), ('start_date', 'Start date')]

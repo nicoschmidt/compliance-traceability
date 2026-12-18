@@ -5,7 +5,6 @@
     "client": "SAMPLE client",
     "product": "Camera-based person detection (slow-down / stop)",
     "description": "Test project for the Phase-1 template; not a real assessment.",
-    "use_cases": "UC1a, UC1b, UC2-G",
     "catalogue_baseline": "CAT-SAMPLE",
     "boundary_statement": "AI safety component incl. safety logic; host machine excluded.",
     "agreed_exclusions": "PHYS domain (noise etc.) – offer 2026-117 §3",
@@ -16,28 +15,23 @@
   "basis": [
     {
       "sd_id": "MR",
-      "edition": "2023",
-      "use_case": "UC1A"
+      "edition": "2023"
     },
     {
       "sd_id": "AIA",
-      "edition": "consolidated 2026-07",
-      "use_case": "UC1A"
+      "edition": "consolidated 2026-07"
     },
     {
       "sd_id": "MR-AIDA",
-      "edition": "anticipated",
-      "use_case": "UC1A"
+      "edition": "anticipated"
     },
     {
       "sd_id": "EN18228",
-      "edition": "ENQ",
-      "use_case": "UC1B"
+      "edition": "ENQ"
     },
     {
       "sd_id": "TR5469",
-      "edition": "2024",
-      "use_case": "UC2G"
+      "edition": "2024"
     }
   ],
   "tags": {
@@ -91,7 +85,6 @@
       "ev_id": "P26001-EV-001",
       "title": "V&V plan",
       "kind": "FILE",
-      "client_doc_id": "DOC-VV-01",
       "type": "VVPLAN",
       "revisions": [
         {
@@ -116,7 +109,6 @@
       "ev_id": "P26001-EV-002",
       "title": "Test report person detection",
       "kind": "LINK",
-      "client_doc_id": "DOC-TR-07",
       "type": "VVREP",
       "location": "https://dms.example.com/docs/DOC-TR-07",
       "revisions": [
@@ -130,7 +122,6 @@
       "ev_id": "P26001-EV-003",
       "title": "Instructions for use",
       "kind": "REF",
-      "client_doc_id": "IFU-01",
       "type": "IFU",
       "location": "Seen on site, 2026-10-12",
       "revisions": [

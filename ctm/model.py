@@ -262,7 +262,6 @@ class ProjectHeader(Model):
     client: str = ''
     product: str = ''
     description: str = ''
-    use_cases: str = ''
     catalogue_baseline: str = ''
     boundary_statement: str = ''
     agreed_exclusions: str = ''
@@ -274,7 +273,6 @@ class ProjectHeader(Model):
 class BasisEntry(Model):
     sd_id: Text
     edition: str = ''
-    use_case: Optional[Vocab('USECASE')] = None
     note: str = ''
 
 
@@ -302,21 +300,22 @@ class EvidenceRevision(Model):
 
 class EvidenceItem(Model):
     """Evidence register entry (spec § 4.9). The ID stays the same across revisions; `version` / `date` are the
-    client's current version as entered in a seed; with revisions, the workbook shows the latest revision instead."""
+    client's current version as entered in a seed; with revisions, the workbook shows the latest revision instead.
+    The client's document number, owner and confidentiality are not kept (ADR-0048): the title names the document."""
     ev_id: Text = Field(pattern=EV_ID)
     title: str = ''
     kind: Optional[Vocab('EVKIND')] = None
-    client_doc_id: str = ''
     version: str = ''
     date: Optional[dt.date] = None
     type: Optional[Vocab('EVTYPE')] = None
-    owner: str = ''
-    confidentiality: str = ''
-    location: str = ''
+    location: str = Field('', description='LINK: the URL; REF: where the document was seen. Never for FILE')
     revisions: list[EvidenceRevision] = Field([], description='Oldest first; citations name one of them')
 
     @model_validator(mode='after')
     def _revisions(self):
+        if self.kind == 'FILE' and self.location:
+            raise ValueError(f'{self.ev_id}: location is for kinds LINK and REF; an item of kind FILE has none '
+                             f'(ADR-0048)')
         labels = [r.revision for r in self.revisions]
         if len(set(labels)) != len(labels):
             raise ValueError(f'{self.ev_id}: duplicate revision labels')
